@@ -1,181 +1,76 @@
 import React, { Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MotionConfig } from 'framer-motion';
-import { AuthProvider } from '@/context/AuthContext';
-import { Navbar } from '@/components/layout/Navbar';
-import { Footer } from '@/components/layout/Footer';
-import { AdminWorkspaceLayout } from '@/components/layout/AdminWorkspaceLayout';
-import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
-import { NotFoundPage } from '@/pages/NotFoundPage';
-import { ProtectedRoute, RoleGuard } from '@/components/guards/AuthGuards';
+import { SiteHeader } from '@/components/layout/SiteHeader';
+import { SiteFooter } from '@/components/layout/SiteFooter';
+import { HeroSection } from '@/sections/HeroSection';
+import { NAV_LINKS } from '@/data/homepageContent';
 
-// Route-level code splitting: keeps initial customer QR & staff bundles small & fast
-const LandingPage = lazy(() => import('@/pages/LandingPage').then(m => ({ default: m.LandingPage })));
-const StaffLoginPage = lazy(() => import('@/pages/auth/StaffLoginPage').then(m => ({ default: m.StaffLoginPage })));
-const SuperAdminLoginPage = lazy(() => import('@/pages/auth/SuperAdminLoginPage').then(m => ({ default: m.SuperAdminLoginPage })));
-const CustomerEntryPage = lazy(() => import('@/pages/customer/CustomerEntryPage').then(m => ({ default: m.CustomerEntryPage })));
-const CustomerMenuPage = lazy(() => import('@/pages/customer/CustomerMenuPage').then(m => ({ default: m.CustomerMenuPage })));
-const CustomerOrderTrackingPage = lazy(() => import('@/pages/customer/CustomerOrderTrackingPage').then(m => ({ default: m.CustomerOrderTrackingPage })));
-const MenuManagementPage = lazy(() => import('@/pages/staff/MenuManagementPage').then(m => ({ default: m.MenuManagementPage })));
-const PromotionManagementPage = lazy(() => import('@/pages/staff/PromotionManagementPage').then(m => ({ default: m.PromotionManagementPage })));
-const FinancialDashboardPage = lazy(() => import('@/pages/staff/FinancialDashboardPage').then(m => ({ default: m.FinancialDashboardPage })));
-const FinancialAdminDashboardPage = lazy(() => import('@/pages/staff/FinancialAdminDashboardPage').then(m => ({ default: m.FinancialAdminDashboardPage })));
-const WaiterDashboardPage = lazy(() => import('@/pages/staff/WaiterDashboardPage').then(m => ({ default: m.WaiterDashboardPage })));
-const KitchenDisplayPage = lazy(() => import('@/pages/staff/KitchenDisplayPage').then(m => ({ default: m.KitchenDisplayPage })));
-const SuperAdminDashboardPage = lazy(() => import('@/pages/admin/SuperAdminDashboardPage').then(m => ({ default: m.SuperAdminDashboardPage })));
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false,
-      retry: 1,
-    },
-  },
-});
-
-const RouteLoader: React.FC = () => (
-  <div className="min-h-[50vh] flex items-center justify-center text-sm text-stone-500 font-medium">
-    Loading DineFlow workspace...
-  </div>
+// Code-split below-the-fold sections so the initial hero paints immediately
+const HowItWorksSection = lazy(() =>
+  import('@/sections/HowItWorksSection').then((m) => ({ default: m.HowItWorksSection }))
+);
+const ProductShowcaseSection = lazy(() =>
+  import('@/sections/ProductShowcaseSection').then((m) => ({ default: m.ProductShowcaseSection }))
+);
+const BenefitsSection = lazy(() =>
+  import('@/sections/BenefitsSection').then((m) => ({ default: m.BenefitsSection }))
+);
+const FinalCtaSection = lazy(() =>
+  import('@/sections/FinalCtaSection').then((m) => ({ default: m.FinalCtaSection }))
 );
 
-export const App: React.FC = () => {
-  return (
-    <MotionConfig reducedMotion="user">
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <BrowserRouter>
-          <div className="min-h-screen flex flex-col bg-[#FAF8F3] text-[#141518] selection:bg-[#F5B800] selection:text-[#141518]">
-            <Navbar />
-            <main className="flex-1">
-              <ErrorBoundary>
-                <Suspense fallback={<RouteLoader />}>
-                  <Routes>
-                  {/* Public Marketing & Demo Views */}
-                  <Route path="/" element={<LandingPage />} />
+const FOOTER_COLUMNS = [
+  {
+    heading: 'Product',
+    links: [
+      { label: 'Overview', href: '#product' },
+      { label: 'Product Film', href: '#product-film' },
+      { label: 'How it works', href: '#how-it-works' },
+    ],
+  },
+  {
+    heading: 'Platform',
+    links: [
+      { label: 'Guest Ordering', href: '#features' },
+      { label: 'Kitchen & Floor Sync', href: '#features' },
+      { label: 'For Restaurants', href: '#for-restaurants' },
+    ],
+  },
+  {
+    heading: 'Get Started',
+    links: [{ label: 'Book a Demo', href: '#book-demo' }],
+  },
+];
 
-                  {/* Authentication Portals */}
-                  <Route path="/admin/login" element={<StaffLoginPage />} />
-                  <Route path="/staff/login" element={<StaffLoginPage />} />
-                  <Route path="/super-admin/login" element={<SuperAdminLoginPage />} />
+const SectionFallback: React.FC = () => (
+  <div className="min-h-[420px] bg-[var(--df-bg-ivory)]" aria-hidden="true" />
+);
 
-                  {/* Customer Table QR Entry & Digital Menu */}
-                  <Route path="/customer/entry" element={<CustomerEntryPage />} />
-                  <Route path="/customer/menu" element={<CustomerMenuPage />} />
-                  <Route path="/customer/orders/:orderId" element={<CustomerOrderTrackingPage />} />
+export const App: React.FC = () => (
+  <div id="top" className="min-h-screen bg-[var(--df-bg-ivory)] text-[var(--df-ink-primary)]">
+    <a
+      href="#main-content"
+      className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:rounded-full focus:bg-[var(--df-bg-near-black)] focus:text-[var(--df-ink-on-dark)]"
+    >
+      Skip to content
+    </a>
 
-                  {/* Protected Staff Operations */}
-                  <Route
-                    path="/admin/dashboard"
-                    element={
-                      <ProtectedRoute>
-                        <RoleGuard allowedRoles={['HOTEL_OWNER', 'HOTEL_ADMIN', 'BRANCH_MANAGER']}>
-                          <AdminWorkspaceLayout title="Menu Catalog">
-                            <MenuManagementPage />
-                          </AdminWorkspaceLayout>
-                        </RoleGuard>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/admin/menu"
-                    element={
-                      <ProtectedRoute>
-                        <RoleGuard allowedRoles={['HOTEL_OWNER', 'HOTEL_ADMIN', 'BRANCH_MANAGER']}>
-                          <AdminWorkspaceLayout title="Menu Catalog">
-                            <MenuManagementPage />
-                          </AdminWorkspaceLayout>
-                        </RoleGuard>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/admin/promotions"
-                    element={
-                      <ProtectedRoute>
-                        <RoleGuard allowedRoles={['HOTEL_OWNER', 'HOTEL_ADMIN', 'BRANCH_MANAGER']}>
-                          <AdminWorkspaceLayout title="Promotions & Coupons">
-                            <PromotionManagementPage />
-                          </AdminWorkspaceLayout>
-                        </RoleGuard>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/admin/reports"
-                    element={
-                      <ProtectedRoute>
-                        <RoleGuard allowedRoles={['HOTEL_OWNER', 'HOTEL_ADMIN', 'BRANCH_MANAGER']}>
-                          <AdminWorkspaceLayout title="Analytics & Reports">
-                            <FinancialDashboardPage />
-                          </AdminWorkspaceLayout>
-                        </RoleGuard>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/admin/finance"
-                    element={
-                      <ProtectedRoute>
-                        <RoleGuard allowedRoles={['SUPER_ADMIN', 'HOTEL_OWNER', 'HOTEL_ADMIN', 'BRANCH_MANAGER', 'CASHIER', 'WAITER']}>
-                          <AdminWorkspaceLayout title="Finance & Billing">
-                            <FinancialAdminDashboardPage />
-                          </AdminWorkspaceLayout>
-                        </RoleGuard>
-                      </ProtectedRoute>
-                    }
-                  />
+    <SiteHeader
+      navItems={NAV_LINKS}
+      primaryAction={{ label: 'Book a Demo', href: '#book-demo' }}
+    />
 
-                  {/* Waitstaff Operations */}
-                  <Route
-                    path="/waiter/dashboard"
-                    element={
-                      <ProtectedRoute>
-                        <RoleGuard allowedRoles={['WAITER', 'BRANCH_MANAGER', 'HOTEL_ADMIN', 'HOTEL_OWNER']}>
-                          <WaiterDashboardPage />
-                        </RoleGuard>
-                      </ProtectedRoute>
-                    }
-                  />
+    <main id="main-content">
+      <HeroSection />
+      <Suspense fallback={<SectionFallback />}>
+        <HowItWorksSection />
+        <ProductShowcaseSection />
+        <BenefitsSection />
+        <FinalCtaSection />
+      </Suspense>
+    </main>
 
-                  {/* Kitchen Display System (KDS) */}
-                  <Route
-                    path="/kitchen/kds"
-                    element={
-                      <ProtectedRoute>
-                        <RoleGuard allowedRoles={['KITCHEN_STAFF', 'BRANCH_MANAGER', 'HOTEL_ADMIN', 'HOTEL_OWNER']}>
-                          <KitchenDisplayPage />
-                        </RoleGuard>
-                      </ProtectedRoute>
-                    }
-                  />
-
-                  <Route
-                    path="/super-admin/dashboard"
-                    element={
-                      <ProtectedRoute>
-                        <RoleGuard allowedRoles={['SUPER_ADMIN']}>
-                          <AdminWorkspaceLayout title="Platform Control">
-                            <SuperAdminDashboardPage />
-                          </AdminWorkspaceLayout>
-                        </RoleGuard>
-                      </ProtectedRoute>
-                    }
-                  />
-
-                  <Route path="*" element={<NotFoundPage />} />
-                  </Routes>
-                </Suspense>
-              </ErrorBoundary>
-            </main>
-            <Footer />
-          </div>
-          </BrowserRouter>
-        </AuthProvider>
-      </QueryClientProvider>
-    </MotionConfig>
-  );
-};
+    <SiteFooter columns={FOOTER_COLUMNS} />
+  </div>
+);
 
 export default App;
