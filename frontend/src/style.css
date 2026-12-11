@@ -1,7 +1,69 @@
 @import "tailwindcss";
 
+:root {
+  /* DineFlow Hospitality SaaS Semantic Design Tokens */
+  --df-bg: #FAF8F3;
+  --df-surface: #FFFFFF;
+  --df-surface-muted: #F4F1EA;
+  --df-surface-elevated: #FFFFFF;
+
+  --df-ink: #141518;
+  --df-ink-secondary: #575B63;
+  --df-ink-muted: #848890;
+
+  --df-primary: #141518;
+  --df-primary-hover: #26282E;
+
+  --df-accent: #F5B800;
+  --df-accent-hover: #E0A600;
+  --df-accent-soft: #FEF6D8;
+  --df-accent-border: #F5DC82;
+
+  --df-border: #EAE6DC;
+  --df-border-strong: #D9D3C5;
+
+  --df-success: #0F8A5F;
+  --df-success-soft: #ECFDF5;
+  --df-warning: #B45309;
+  --df-warning-soft: #FFFBEB;
+  --df-error: #C81E1E;
+  --df-error-soft: #FEF2F2;
+  --df-info: #1D4ED8;
+  --df-info-soft: #EFF6FF;
+}
+
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--df-bg);
+    color: var(--df-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--df-accent);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

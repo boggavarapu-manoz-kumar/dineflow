@@ -1,456 +1,571 @@
 import React, { useState } from 'react';
-import { 
-  QrCode, 
-  Smartphone, 
-  ChefHat, 
-  ConciergeBell, 
-  Building2, 
-  Gamepad2, 
-  ShieldCheck, 
-  ArrowRight, 
-  CheckCircle2, 
-  Sparkles, 
-  Clock, 
-  TrendingUp, 
-  Database, 
-  Server
+import { Link } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  QrCode,
+  Smartphone,
+  ChefHat,
+  ConciergeBell,
+  Building2,
+  ShieldCheck,
+  ArrowRight,
+  ArrowUpRight,
+  CheckCircle2,
+  Sparkles,
+  Plus,
+  ShoppingBag,
+  Zap,
+  Layers,
+  CreditCard,
+  Activity,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Card, Badge } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Card';
+import {
+  Reveal,
+  StaggerGrid,
+  StaggerItem,
+  TactileCard,
+  FloatingBadge,
+  KineticMarquee,
+  STUDIO_EASE,
+} from '@/components/ui/MotionPrimitives';
+
+const MARQUEE_ITEMS = [
+  'Instant QR Table Ordering',
+  'Real-Time Kitchen Display (KDS)',
+  'Waiter Live Dispatch',
+  '3-Phase Payment Ledger',
+  'Zero App Downloads',
+  'Multi-Tenant Isolation',
+  'STOMP WebSockets',
+  'Cloud S3 Invoices',
+];
+
+const WORKFLOW_STEPS = [
+  {
+    id: 'qr',
+    num: '01',
+    label: 'Scan QR',
+    title: 'Zero-Password Table Entry',
+    desc: 'Guests scan a cryptographically signed HMAC table QR code, enter their name & mobile, and unlock the live branch menu in under 3 seconds.',
+    metric: '< 3s onboarding',
+  },
+  {
+    id: 'kds',
+    num: '02',
+    label: 'Kitchen KDS',
+    title: 'Instant Ticket Routing',
+    desc: 'Accepted orders stream via transactional outbox & STOMP WebSockets straight to kitchen screens with elapsed timers, variants, and prep controls.',
+    metric: 'Real-time STOMP',
+  },
+  {
+    id: 'waiter',
+    num: '03',
+    label: 'Waiter Ops',
+    title: 'Live Floor Orchestration',
+    desc: 'Waitstaff receive instant READY-for-pickup alerts, manage assigned tables, and serve guests without walking back to check the kitchen.',
+    metric: '1-tap dispatch',
+  },
+  {
+    id: 'pay',
+    num: '04',
+    label: 'Settlement',
+    title: 'Frozen Bills & 3-Phase Payments',
+    desc: 'Authoritative tax/service-charge bills, partial cash/online payments, immutable PDF invoices, and maker-checker refunds with zero double charges.',
+    metric: 'ACID + Idempotent',
+  },
+];
 
 export const LandingPage: React.FC = () => {
-  const [interactiveCartCount, setInteractiveCartCount] = useState<number>(2);
+  const [cartCount, setCartCount] = useState<number>(2);
   const [orderPlaced, setOrderPlaced] = useState<boolean>(false);
+  const [activeStep, setActiveStep] = useState<number>(0);
 
   const sampleItems = [
-    { id: 1, name: 'Truffle Mushroom Risotto', price: '₹540', tag: "Chef's Special" },
-    { id: 2, name: 'Charcoal Smoked Paneer Tikka', price: '₹420', tag: 'Popular' },
-    { id: 3, name: 'Artisan Berry Kombucha', price: '₹220', tag: 'Beverage' },
+    { id: 1, name: 'Truffle Paneer Tikka', price: '₹360', tag: "Chef's Pick", veg: true },
+    { id: 2, name: 'Awadhi Dum Biryani', price: '₹580', tag: 'Bestseller', veg: false },
+    { id: 3, name: 'Alphonso Mango Cooler', price: '₹190', tag: 'Craft Drink', veg: true },
+  ];
+
+  const experiences = [
+    {
+      title: '1. Customer App',
+      subtitle: 'Mobile-First QR Ordering',
+      desc: 'Passwordless table entry, visual digital menu, custom variants & add-ons, authoritative cart, and live order/payment separation.',
+      icon: <Smartphone className="w-5 h-5" />,
+      to: '/customer/entry',
+      cta: 'Launch Guest App',
+      span: 'lg:col-span-2',
+      accent: 'bg-[#FEF6D8] text-[#7A5600] border-[#F5DC82]',
+    },
+    {
+      title: '2. Hotel Admin',
+      subtitle: 'Menu, Promos & Analytics',
+      desc: 'Branch-specific pricing overrides, category/dish studio, coupon engine, and real-time financial reports.',
+      icon: <Building2 className="w-5 h-5" />,
+      to: '/admin/login',
+      cta: 'Open Admin Console',
+      span: 'lg:col-span-1',
+      accent: 'bg-[#141518] text-[#F5B800] border-[#2D3038]',
+    },
+    {
+      title: '3. Kitchen Display',
+      subtitle: 'High-Contrast KDS Queue',
+      desc: 'Chronological prep tickets, live SLA timers, dietary notes, and 1-tap Start Preparation & Mark Ready controls.',
+      icon: <ChefHat className="w-5 h-5" />,
+      to: '/staff/login',
+      cta: 'Open KDS Login',
+      span: 'lg:col-span-1',
+      accent: 'bg-[#FEF6D8] text-[#7A5600] border-[#F5DC82]',
+    },
+    {
+      title: '4. Waiter App',
+      subtitle: 'Live Floor & Table Dispatch',
+      desc: 'Instant new-order & food-ready alerts, table grouping, accept/serve transitions, and cash collection handoff.',
+      icon: <ConciergeBell className="w-5 h-5" />,
+      to: '/staff/login',
+      cta: 'Open Waiter Login',
+      span: 'lg:col-span-1',
+      accent: 'bg-[#F4F1EA] text-[#141518] border-[#EAE6DC]',
+    },
+    {
+      title: '5. SaaS Super Admin',
+      subtitle: 'Platform Control Center',
+      desc: 'Multi-tenant runtime health, ShedLock distributed job telemetry, and cross-platform governance.',
+      icon: <ShieldCheck className="w-5 h-5" />,
+      to: '/super-admin/login',
+      cta: 'Platform Login',
+      span: 'lg:col-span-1',
+      accent: 'bg-[#141518] text-[#F5B800] border-[#2D3038]',
+    },
   ];
 
   return (
-    <div className="space-y-24 py-8">
-      {/* Hero Section */}
-      <section className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-12">
-        <div className="text-center max-w-3xl mx-auto space-y-6">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold tracking-wide">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Next-Gen Multi-Tenant Restaurant Hospitality Platform</span>
+    <div className="bg-[#FAF8F3] text-[#141518] overflow-x-clip">
+      {/* 1. STUDIO EDITORIAL SPLIT HERO */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-16 lg:pt-16 lg:pb-24">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
+          {/* Left Editorial Column */}
+          <div className="lg:col-span-7 space-y-7">
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: STUDIO_EASE }}
+              className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#FEF6D8] border border-[#F5DC82] text-[#7A5600] text-xs font-bold tracking-wide"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#D49B00]" />
+              <span>Hospitality Operating System · Multi-Tenant SaaS</span>
+            </motion.div>
+
+            <motion.h1
+              initial={{ opacity: 0, y: 22 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.08, ease: STUDIO_EASE }}
+              className="text-5xl sm:text-6xl lg:text-[4.4rem] font-extrabold tracking-[-0.04em] text-[#141518] leading-[1.03]"
+            >
+              Scan. Order.{' '}
+              <span
+                className="italic font-semibold text-[#D49B00] relative inline-block"
+                style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+              >
+                Enjoy.
+                <motion.span
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ duration: 0.65, delay: 0.45, ease: STUDIO_EASE }}
+                  className="absolute left-0 -bottom-1 w-full h-2 bg-[#F5B800]/35 rounded-full origin-left"
+                />
+              </span>
+            </motion.h1>
+
+            <motion.p
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, delay: 0.16, ease: STUDIO_EASE }}
+              className="text-base sm:text-lg text-[#575B63] max-w-xl leading-relaxed"
+            >
+              Built for modern hotels and high-volume restaurants. Guests order from table QR codes with zero app downloads while Waiters, Kitchens, and Cashiers stay in lockstep over real-time WebSockets.
+            </motion.p>
+
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.24, ease: STUDIO_EASE }}
+              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-1"
+            >
+              <Link to="/customer/entry">
+                <Button variant="gold" size="lg" pill className="w-full sm:w-auto px-7">
+                  <QrCode className="w-5 h-5" />
+                  Live Customer Demo
+                  <ArrowRight className="w-4 h-4" />
+                </Button>
+              </Link>
+              <Link to="/admin/login">
+                <Button variant="primary" size="lg" pill className="w-full sm:w-auto px-7">
+                  <Building2 className="w-5 h-5" />
+                  Hotel Admin Console
+                </Button>
+              </Link>
+            </motion.div>
+
+            {/* Clean Key Stat Row */}
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, delay: 0.34, ease: STUDIO_EASE }}
+              className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4"
+            >
+              {[
+                { val: '0s', label: 'Account Friction' },
+                { val: '5-in-1', label: 'Role Workspaces' },
+                { val: '100%', label: 'Tenant Isolation', gold: true },
+                { val: 'Live', label: 'STOMP WebSockets' },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="p-3.5 rounded-2xl bg-white border border-[#EAE6DC] shadow-[0_1px_4px_rgba(20,21,24,0.03)]"
+                >
+                  <p
+                    className={`text-xl font-extrabold tabular-nums ${
+                      stat.gold ? 'text-[#D49B00]' : 'text-[#141518]'
+                    }`}
+                  >
+                    {stat.val}
+                  </p>
+                  <p className="text-[11px] font-medium text-[#575B63] mt-0.5">{stat.label}</p>
+                </div>
+              ))}
+            </motion.div>
           </div>
 
-          <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-slate-900 leading-[1.15]">
-            Scan. Order. <span className="text-emerald-600 underline decoration-emerald-300 underline-offset-4">Enjoy.</span>
-          </h1>
+          {/* Right Studio Interactive Device Showcase */}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 24 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.18, ease: STUDIO_EASE }}
+            className="lg:col-span-5 relative flex justify-center"
+          >
+            {/* Subtle warm golden studio backdrop glow */}
+            <div
+              className="absolute -inset-4 rounded-[44px] bg-[#FEF6D8] border border-[#F5DC82]/70 -rotate-2 pointer-events-none"
+              aria-hidden="true"
+            />
 
-          <p className="text-lg sm:text-xl text-stone-600 leading-relaxed font-normal">
-            Eliminate ordering friction. Guests scan table QR codes, place instant orders without app downloads or account friction, and stay engaged with lightweight browser games while orders route directly to kitchen displays.
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
-            <a href="#workflow">
-              <Button variant="emerald" size="lg" className="w-full sm:w-auto">
-                <QrCode className="w-5 h-5 mr-2" />
-                Live Customer Demo
-              </Button>
-            </a>
-            <a href="#dashboard-preview">
-              <Button variant="primary" size="lg" className="w-full sm:w-auto">
-                <Building2 className="w-5 h-5 mr-2" />
-                Hotel Admin Console
-              </Button>
-            </a>
-          </div>
-
-          {/* Key Stat Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-10">
-            <div className="p-4 rounded-xl bg-white border border-stone-200 text-left">
-              <p className="text-2xl font-bold text-slate-900">0s</p>
-              <p className="text-xs text-stone-500 font-medium mt-0.5">Account Setup Delay</p>
-            </div>
-            <div className="p-4 rounded-xl bg-white border border-stone-200 text-left">
-              <p className="text-2xl font-bold text-slate-900">5 in 1</p>
-              <p className="text-xs text-stone-500 font-medium mt-0.5">Unified Role Experiences</p>
-            </div>
-            <div className="p-4 rounded-xl bg-white border border-stone-200 text-left">
-              <p className="text-2xl font-bold text-emerald-600">100%</p>
-              <p className="text-xs text-stone-500 font-medium mt-0.5">Tenant Data Isolation</p>
-            </div>
-            <div className="p-4 rounded-xl bg-white border border-stone-200 text-left">
-              <p className="text-2xl font-bold text-slate-900">&lt; 150ms</p>
-              <p className="text-xs text-stone-500 font-medium mt-0.5">API Dispatch Latency</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 5 Distinct Application Experiences */}
-      <section id="experiences" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-2xl mx-auto mb-12">
-          <Badge variant="navy" className="mb-2">Unified Platform Architecture</Badge>
-          <h2 className="text-3xl font-bold tracking-tight text-slate-900">Five Tailored SaaS Experiences</h2>
-          <p className="text-stone-600 text-sm mt-2">
-            Each role interacts with a purpose-built view designed for high-throughput restaurant environments.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
-          <Card className="hover:border-emerald-300 transition-all flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700">
-                <Smartphone className="w-5 h-5" />
-              </div>
-              <h3 className="font-semibold text-slate-900 text-base">1. Customer App</h3>
-              <p className="text-xs text-stone-600 leading-relaxed">
-                Scan table QR, no passwords, browse rich visual menu, add items to cart, track real-time prep status, and play wait games.
-              </p>
-            </div>
-            <Badge variant="emerald" className="mt-4 self-start">Mobile First</Badge>
-          </Card>
-
-          <Card className="hover:border-slate-400 transition-all flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-800">
-                <Building2 className="w-5 h-5" />
-              </div>
-              <h3 className="font-semibold text-slate-900 text-base">2. Hotel Admin</h3>
-              <p className="text-xs text-stone-600 leading-relaxed">
-                Configure table QR codes, manage staff roster, modify real-time item pricing/availability, and audit daily sales reports.
-              </p>
-            </div>
-            <Badge variant="navy" className="mt-4 self-start">Management</Badge>
-          </Card>
-
-          <Card className="hover:border-amber-300 transition-all flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-800">
-                <ChefHat className="w-5 h-5" />
-              </div>
-              <h3 className="font-semibold text-slate-900 text-base">3. Kitchen Display</h3>
-              <p className="text-xs text-stone-600 leading-relaxed">
-                Real-time touch-screen tickets sorted by prep urgency, timer indicators, modifier notes, and order ready triggers.
-              </p>
-            </div>
-            <Badge variant="warning" className="mt-4 self-start">KDS Station</Badge>
-          </Card>
-
-          <Card className="hover:border-blue-300 transition-all flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-800">
-                <ConciergeBell className="w-5 h-5" />
-              </div>
-              <h3 className="font-semibold text-slate-900 text-base">4. Waiter App</h3>
-              <p className="text-xs text-stone-600 leading-relaxed">
-                Vibration alerts when orders leave kitchen, table dispatch routing, service call responses, and cash/card receipt closure.
-              </p>
-            </div>
-            <Badge variant="default" className="mt-4 self-start">Handheld Staff</Badge>
-          </Card>
-
-          <Card className="hover:border-purple-300 transition-all flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-800">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <h3 className="font-semibold text-slate-900 text-base">5. SaaS Super Admin</h3>
-              <p className="text-xs text-stone-600 leading-relaxed">
-                Global platform oversight: onboard new hotel tenants, manage billing tier subscriptions, and inspect cross-tenant health metrics.
-              </p>
-            </div>
-            <Badge variant="navy" className="mt-4 self-start">Platform Owner</Badge>
-          </Card>
-        </div>
-      </section>
-
-      {/* Customer Ordering Workflow Preview */}
-      <section id="workflow" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="rounded-3xl bg-slate-900 text-white p-8 sm:p-12 shadow-xl shadow-slate-900/10">
-          <div className="max-w-3xl mb-10">
-            <Badge variant="emerald" className="bg-emerald-950/80 text-emerald-300 border-emerald-800 mb-3">
-              Interactive Workflow Preview
-            </Badge>
-            <h2 className="text-2xl sm:text-4xl font-bold tracking-tight">
-              Customer Journey: Zero Friction Table Ordering
-            </h2>
-            <p className="text-slate-400 text-sm sm:text-base mt-2">
-              Test the preview ordering interaction below to inspect how guest inputs translate into state updates.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Step list */}
-            <div className="lg:col-span-5 space-y-4">
-              <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/60 flex items-start gap-3">
-                <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0">1</div>
-                <div>
-                  <h4 className="text-sm font-semibold text-white">QR Code Scan</h4>
-                  <p className="text-xs text-slate-400 mt-0.5">Scanned Table 04 at The Grand Heritage Hotel. Session bound securely via Tenant Context.</p>
-                </div>
+            {/* Interactive Phone Frame */}
+            <div className="relative w-full max-w-[340px] bg-[#111214] rounded-[40px] p-3 shadow-[0_24px_60px_rgba(20,21,24,0.22)] border border-[#2D3038]">
+              {/* Dynamic Island Notch */}
+              <div className="w-24 h-5 bg-[#111214] rounded-full mx-auto mb-2 flex items-center justify-center">
+                <span className="w-10 h-1.5 rounded-full bg-[#2A2D34]" />
               </div>
 
-              <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/60 flex items-start gap-3">
-                <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0">2</div>
-                <div>
-                  <h4 className="text-sm font-semibold text-white">Guest Identification</h4>
-                  <p className="text-xs text-slate-400 mt-0.5">Name and Mobile number entered. No password or email verification friction.</p>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/60 flex items-start gap-3">
-                <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0">3</div>
-                <div>
-                  <h4 className="text-sm font-semibold text-white">Kitchen & Waiter Synchronization</h4>
-                  <p className="text-xs text-slate-400 mt-0.5">Kitchen KDS alerted in real-time. Waiter assigned for table dispatch.</p>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/60 flex items-start gap-3">
-                <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0">4</div>
-                <div>
-                  <h4 className="text-sm font-semibold text-white">In-App Entertainment</h4>
-                  <p className="text-xs text-slate-400 mt-0.5">Guests play fast HTML5 memory & trivia mini-games right in mobile browser while meal cooks.</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Simulated Mobile Mockup */}
-            <div className="lg:col-span-7">
-              <div className="max-w-md mx-auto bg-stone-50 text-slate-900 rounded-3xl p-5 shadow-2xl border-4 border-slate-800">
-                <div className="flex items-center justify-between border-b border-stone-200 pb-3 mb-4">
+              {/* Phone Screen Surface */}
+              <div className="bg-[#FAF8F3] rounded-[30px] p-4 space-y-3.5">
+                <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] font-bold tracking-wider text-emerald-700 uppercase">The Grand Heritage</span>
-                    <h4 className="font-bold text-slate-900 text-sm">Table #04 (Dine-in)</h4>
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#7A5600] bg-[#FEF6D8] px-2.5 py-0.5 rounded-full">
+                      Table #T-12
+                    </span>
+                    <p className="text-sm font-extrabold text-[#141518] mt-1">The Grand Saffron</p>
                   </div>
-                  <Badge variant="emerald" className="text-[11px]">Guest: Rahul S.</Badge>
+                  <motion.div
+                    key={cartCount}
+                    initial={{ scale: 1.25 }}
+                    animate={{ scale: 1 }}
+                    className="flex items-center gap-1.5 bg-[#141518] text-white px-3 py-1.5 rounded-full text-xs font-bold tabular-nums"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5 text-[#F5B800]" />
+                    <span>{cartCount}</span>
+                  </motion.div>
                 </div>
 
-                {orderPlaced ? (
-                  <div className="py-8 text-center space-y-4">
-                    <div className="w-14 h-14 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto">
-                      <CheckCircle2 className="w-8 h-8" />
-                    </div>
-                    <div>
-                      <h4 className="text-lg font-bold text-slate-900">Order #DF-8092 Placed!</h4>
-                      <p className="text-xs text-stone-500 mt-1">Kitchen station preparing your food (Estimated: 14 mins).</p>
-                    </div>
-
-                    <div className="p-3 bg-stone-100 rounded-xl text-left border border-stone-200 text-xs space-y-1">
-                      <div className="flex justify-between font-medium"><span>Truffle Mushroom Risotto</span><span>₹540</span></div>
-                      <div className="flex justify-between font-medium"><span>Charcoal Paneer Tikka</span><span>₹420</span></div>
-                      <div className="flex justify-between text-stone-500 pt-1 border-t border-stone-200 font-semibold"><span>Total</span><span>₹960</span></div>
-                    </div>
-
-                    <div className="pt-2">
-                      <Button 
-                        variant="emerald" 
-                        size="sm" 
-                        className="w-full flex items-center justify-center gap-2"
-                        onClick={() => alert("Launching lightweight waiting mini-game: DineFlow Chef Memory Trivia")}
-                      >
-                        <Gamepad2 className="w-4 h-4" />
-                        Play Trivia While Waiting
-                      </Button>
-                      <button 
-                        onClick={() => setOrderPlaced(false)} 
-                        className="text-[11px] text-stone-500 hover:text-slate-900 underline mt-3 block mx-auto cursor-pointer"
-                      >
-                        Reset Demo
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <p className="text-xs font-semibold text-stone-500 uppercase tracking-wider">Chef Recommendations</p>
-                    {sampleItems.map((item) => (
-                      <div key={item.id} className="p-3 rounded-xl bg-white border border-stone-200 flex items-center justify-between">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-xs text-slate-900">{item.name}</span>
-                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">{item.tag}</span>
-                          </div>
-                          <span className="text-xs font-bold text-stone-700">{item.price}</span>
+                {/* Interactive Menu Cards inside Phone */}
+                <div className="space-y-2.5">
+                  {sampleItems.map((item) => (
+                    <motion.div
+                      key={item.id}
+                      whileHover={{ x: 2 }}
+                      className="flex items-center justify-between p-3 rounded-2xl bg-white border border-[#EAE6DC]"
+                    >
+                      <div className="min-w-0 pr-2">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`w-2 h-2 rounded-full ${
+                              item.veg ? 'bg-emerald-600' : 'bg-rose-600'
+                            }`}
+                          />
+                          <span className="text-[10px] font-semibold text-[#848890]">{item.tag}</span>
                         </div>
-                        <Button 
-                          variant="secondary" 
-                          size="sm" 
-                          className="text-xs h-7 px-2.5"
-                          onClick={() => setInteractiveCartCount(prev => prev + 1)}
-                        >
-                          + Add
-                        </Button>
+                        <p className="text-xs font-bold text-[#141518] truncate mt-0.5">{item.name}</p>
+                        <p className="text-xs font-extrabold text-[#141518] tabular-nums mt-0.5">{item.price}</p>
                       </div>
-                    ))}
-
-                    <div className="pt-3 border-t border-stone-200">
-                      <div className="flex items-center justify-between text-xs mb-2">
-                        <span className="text-stone-600 font-medium">Items in Cart:</span>
-                        <span className="font-bold text-slate-900">{interactiveCartCount} items (₹960)</span>
-                      </div>
-                      <Button 
-                        variant="primary" 
-                        size="md" 
-                        className="w-full justify-between"
-                        onClick={() => setOrderPlaced(true)}
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.88 }}
+                        onClick={() => {
+                          setCartCount((c) => c + 1);
+                          setOrderPlaced(false);
+                        }}
+                        aria-label={`Add ${item.name} to preview cart`}
+                        className="w-8 h-8 rounded-full bg-[#F5B800] text-[#141518] flex items-center justify-center hover:bg-[#E0A600] shrink-0 cursor-pointer"
                       >
-                        <span>Place Table Order</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </div>
-                )}
+                        <Plus className="w-4 h-4 stroke-[2.5]" />
+                      </motion.button>
+                    </motion.div>
+                  ))}
+                </div>
+
+                {/* Place Order Micro-Interaction */}
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => setOrderPlaced(true)}
+                  className="w-full py-2.5 rounded-full bg-[#F5B800] hover:bg-[#E0A600] text-[#141518] text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  {orderPlaced ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      Sent to Kitchen KDS!
+                    </>
+                  ) : (
+                    <>
+                      Place Table Order ({cartCount} items)
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </>
+                  )}
+                </motion.button>
               </div>
             </div>
-          </div>
+
+            {/* Floating Kinetic Telemetry Badges */}
+            <FloatingBadge
+              duration={4.5}
+              offset={7}
+              className="hidden sm:flex items-center gap-2.5 absolute -left-6 top-14 bg-white border border-[#EAE6DC] shadow-xl rounded-2xl px-3.5 py-2.5"
+            >
+              <div className="w-8 h-8 rounded-xl bg-[#141518] text-[#F5B800] flex items-center justify-center">
+                <ChefHat className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#848890]">KDS Live</p>
+                <p className="text-xs font-bold text-[#141518]">Ticket #8B4B Ready</p>
+              </div>
+            </FloatingBadge>
+
+            <FloatingBadge
+              duration={5.2}
+              offset={8}
+              className="hidden sm:flex items-center gap-2.5 absolute -right-4 bottom-12 bg-[#141518] text-white border border-[#2D3038] shadow-xl rounded-2xl px-3.5 py-2.5"
+            >
+              <div className="w-8 h-8 rounded-xl bg-[#F5B800] text-[#141518] flex items-center justify-center">
+                <CreditCard className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#9A9890]">3-Phase Pay</p>
+                <p className="text-xs font-bold text-white tabular-nums">₹792.00 Settled</p>
+              </div>
+            </FloatingBadge>
+          </motion.div>
         </div>
       </section>
 
-      {/* Hotel Dashboard Preview */}
-      <section id="dashboard-preview" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
-          <div>
-            <Badge variant="navy" className="mb-2">Hotel Management Experience</Badge>
-            <h2 className="text-3xl font-bold tracking-tight text-slate-900">Hotel Administration Operations</h2>
-            <p className="text-stone-600 text-sm mt-1">
-              Live operational metrics for manager oversight across active tables and staff allocations.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-stone-500 font-medium">Current Hotel:</span>
-            <Badge variant="emerald">The Grand Heritage (Tenant ID: 0192e4a8-...)</Badge>
-          </div>
-        </div>
+      {/* 2. KINETIC STUDIO MARQUEE */}
+      <KineticMarquee items={MARQUEE_ITEMS} />
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-          <Card className="space-y-2">
-            <div className="flex items-center justify-between text-stone-500">
-              <span className="text-xs font-semibold uppercase tracking-wider">Active Tables</span>
-              <Building2 className="w-4 h-4 text-emerald-600" />
-            </div>
-            <div className="text-3xl font-bold text-slate-900">18 <span className="text-sm font-normal text-stone-500">/ 24</span></div>
-            <p className="text-xs text-emerald-700 font-medium">75% Occupancy Rate</p>
-          </Card>
-
-          <Card className="space-y-2">
-            <div className="flex items-center justify-between text-stone-500">
-              <span className="text-xs font-semibold uppercase tracking-wider">Today's Revenue</span>
-              <TrendingUp className="w-4 h-4 text-emerald-600" />
-            </div>
-            <div className="text-3xl font-bold text-slate-900">₹84,250</div>
-            <p className="text-xs text-emerald-700 font-medium">+18% vs yesterday</p>
-          </Card>
-
-          <Card className="space-y-2">
-            <div className="flex items-center justify-between text-stone-500">
-              <span className="text-xs font-semibold uppercase tracking-wider">Avg Prep Time</span>
-              <Clock className="w-4 h-4 text-amber-600" />
-            </div>
-            <div className="text-3xl font-bold text-slate-900">14.2m</div>
-            <p className="text-xs text-stone-500 font-medium">Target: &lt; 18.0m</p>
-          </Card>
-
-          <Card className="space-y-2">
-            <div className="flex items-center justify-between text-stone-500">
-              <span className="text-xs font-semibold uppercase tracking-wider">Staff on Duty</span>
-              <ConciergeBell className="w-4 h-4 text-blue-600" />
-            </div>
-            <div className="text-3xl font-bold text-slate-900">7 Waiters</div>
-            <p className="text-xs text-emerald-700 font-medium">3 Kitchen Chefs active</p>
-          </Card>
-        </div>
-
-        {/* Live Orders Table Mockup */}
-        <div className="mt-8 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
-          <div className="px-6 py-4 border-b border-stone-200 flex items-center justify-between">
-            <h3 className="font-semibold text-slate-900 text-sm">Real-time Order Feed (Hotel Tenant Partition)</h3>
-            <span className="text-xs text-stone-500">Auto-refreshes via WebSocket / SSE</span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-stone-50 text-[11px] font-semibold text-stone-500 uppercase tracking-wider border-b border-stone-200">
-                <tr>
-                  <th className="px-6 py-3">Order ID</th>
-                  <th className="px-6 py-3">Table</th>
-                  <th className="px-6 py-3">Customer</th>
-                  <th className="px-6 py-3">Items</th>
-                  <th className="px-6 py-3">Total</th>
-                  <th className="px-6 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100 text-stone-700 text-xs">
-                <tr>
-                  <td className="px-6 py-3.5 font-mono font-medium text-slate-900">#DF-8092</td>
-                  <td className="px-6 py-3.5 font-medium">Table 04</td>
-                  <td className="px-6 py-3.5">Rahul S. (+91 98765 43210)</td>
-                  <td className="px-6 py-3.5">2 items (Risotto, Paneer Tikka)</td>
-                  <td className="px-6 py-3.5 font-bold">₹960</td>
-                  <td className="px-6 py-3.5"><Badge variant="warning">In Kitchen</Badge></td>
-                </tr>
-                <tr>
-                  <td className="px-6 py-3.5 font-mono font-medium text-slate-900">#DF-8091</td>
-                  <td className="px-6 py-3.5 font-medium">Table 11</td>
-                  <td className="px-6 py-3.5">Priya M. (+91 91234 56789)</td>
-                  <td className="px-6 py-3.5">3 items (Kombucha, Pasta, Brownie)</td>
-                  <td className="px-6 py-3.5 font-bold">₹1,120</td>
-                  <td className="px-6 py-3.5"><Badge variant="emerald">Served</Badge></td>
-                </tr>
-                <tr>
-                  <td className="px-6 py-3.5 font-mono font-medium text-slate-900">#DF-8090</td>
-                  <td className="px-6 py-3.5 font-medium">Table 02</td>
-                  <td className="px-6 py-3.5">Vikram A. (+91 99887 76655)</td>
-                  <td className="px-6 py-3.5">1 item (Cold Coffee)</td>
-                  <td className="px-6 py-3.5 font-bold">₹240</td>
-                  <td className="px-6 py-3.5"><Badge variant="navy">Completed</Badge></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      {/* Multi-Tenant Architectural Principles */}
-      <section id="architecture" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="rounded-3xl border border-stone-200 bg-white p-8 sm:p-12">
-          <div className="max-w-2xl mb-8">
-            <Badge variant="navy" className="mb-2">Sprint 1 Non-Negotiables</Badge>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-              Commercial-Grade Multi-Tenant Isolation
+      {/* 3. FIVE TAILORED SAAS EXPERIENCES (BENTO GRID) */}
+      <section id="experiences" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-28">
+        <Reveal className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
+          <div className="max-w-2xl">
+            <Badge variant="gold" className="mb-3">
+              Unified Platform Architecture
+            </Badge>
+            <h2 className="text-3xl sm:text-5xl font-extrabold tracking-[-0.03em] text-[#141518] leading-tight">
+              Five Tailored SaaS Experiences
             </h2>
-            <p className="text-stone-600 text-sm mt-1">
-              Engineered from day one to safeguard customer and hotel records across strict boundaries.
-            </p>
+          </div>
+          <p className="text-sm sm:text-base text-[#575B63] max-w-md">
+            Every role works in a dedicated, permission-enforced interface designed for speed during peak dinner service.
+          </p>
+        </Reveal>
+
+        <StaggerGrid className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {experiences.map((exp) => (
+            <StaggerItem key={exp.title} className={exp.span}>
+              <TactileCard className="h-full p-7 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-6">
+                    <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center ${exp.accent}`}>
+                      {exp.icon}
+                    </div>
+                    <span className="text-[11px] font-bold uppercase tracking-widest text-[#848890]">
+                      {exp.subtitle}
+                    </span>
+                  </div>
+                  <h3 className="text-xl font-extrabold text-[#141518] tracking-tight">{exp.title}</h3>
+                  <p className="text-sm text-[#575B63] mt-2.5 leading-relaxed">{exp.desc}</p>
+                </div>
+
+                <div className="mt-7 pt-5 border-t border-[#EAE6DC]">
+                  <Link
+                    to={exp.to}
+                    className="inline-flex items-center gap-1.5 text-sm font-bold text-[#141518] hover:text-[#D49B00] transition-colors group"
+                  >
+                    <span>{exp.cta}</span>
+                    <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                  </Link>
+                </div>
+              </TactileCard>
+            </StaggerItem>
+          ))}
+        </StaggerGrid>
+      </section>
+
+      {/* 4. OBSIDIAN CHARCOAL INTERACTIVE WORKFLOW & OPERATIONS SHOWCASE */}
+      <section id="workflow" className="bg-[#111214] text-white py-20 lg:py-28">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+            <Reveal className="lg:col-span-5 space-y-5">
+              <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#202228] border border-[#30333B] text-[#F5B800] text-xs font-bold uppercase tracking-wider">
+                <Zap className="w-3.5 h-3.5" />
+                Live Operational Flow
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-extrabold tracking-[-0.03em] leading-tight">
+                Zero Friction Table Ordering
+              </h2>
+              <p className="text-sm sm:text-base text-[#9A9890] leading-relaxed">
+                Click any stage to see how DineFlow coordinates guests, waiters, kitchens, and financial ledgers in real time.
+              </p>
+
+              <div className="flex flex-wrap gap-2 pt-2">
+                {WORKFLOW_STEPS.map((step, idx) => (
+                  <button
+                    key={step.id}
+                    type="button"
+                    onClick={() => setActiveStep(idx)}
+                    className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                      activeStep === idx
+                        ? 'bg-[#F5B800] text-[#141518]'
+                        : 'bg-[#1C1E23] text-[#C8C6BE] border border-[#2D3038] hover:border-[#4A4E59]'
+                    }`}
+                  >
+                    {step.num} · {step.label}
+                  </button>
+                ))}
+              </div>
+            </Reveal>
+
+            <div className="lg:col-span-7">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={WORKFLOW_STEPS[activeStep].id}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -14 }}
+                  transition={{ duration: 0.3, ease: STUDIO_EASE }}
+                  className="rounded-[28px] bg-[#1C1E23] border border-[#2D3038] p-7 sm:p-9 space-y-5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-4xl font-extrabold text-[#F5B800]/30 tabular-nums">
+                      {WORKFLOW_STEPS[activeStep].num}
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-[#F5B800]/15 text-[#F5B800] border border-[#F5B800]/30 text-xs font-bold">
+                      {WORKFLOW_STEPS[activeStep].metric}
+                    </span>
+                  </div>
+                  <h3 className="text-2xl font-extrabold text-white tracking-tight">
+                    {WORKFLOW_STEPS[activeStep].title}
+                  </h3>
+                  <p className="text-sm sm:text-base text-[#C8C6BE] leading-relaxed">
+                    {WORKFLOW_STEPS[activeStep].desc}
+                  </p>
+                </motion.div>
+              </AnimatePresence>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="space-y-2 p-4 rounded-xl bg-stone-50 border border-stone-200">
-              <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-xs">
-                <ShieldCheck className="w-4 h-4" />
+          {/* Hotel Administration Operations Preview */}
+          <div id="dashboard-preview" className="pt-10 border-t border-[#23252B]">
+            <Reveal className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-widest text-[#F5B800]">
+                  Command & Financial Clarity
+                </p>
+                <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white mt-1">
+                  Hotel Administration Operations
+                </h2>
               </div>
-              <h4 className="font-semibold text-slate-900 text-sm">Tenant Context Abstraction</h4>
-              <p className="text-xs text-stone-600 leading-relaxed">
-                Backed by ThreadLocal context (`TenantContext`) and MDC logging. Resolves validated tenant UUID and prevents cross-tenant leakage.
-              </p>
-            </div>
+              <Link to="/admin/login">
+                <Button variant="gold" size="sm" pill>
+                  Sign In to Admin Console
+                  <ArrowRight className="w-4 h-4" />
+                </Button>
+              </Link>
+            </Reveal>
 
-            <div className="space-y-2 p-4 rounded-xl bg-stone-50 border border-stone-200">
-              <div className="w-8 h-8 rounded-lg bg-slate-200 text-slate-800 flex items-center justify-center font-bold text-xs">
-                <Database className="w-4 h-4" />
-              </div>
-              <h4 className="font-semibold text-slate-900 text-sm">Shared Database with Discriminator</h4>
-              <p className="text-xs text-stone-600 leading-relaxed">
-                PostgreSQL schema partitioning with indexed `tenant_id` columns and Flyway automated repeatable migrations.
-              </p>
-            </div>
-
-            <div className="space-y-2 p-4 rounded-xl bg-stone-50 border border-stone-200">
-              <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-800 flex items-center justify-center font-bold text-xs">
-                <Server className="w-4 h-4" />
-              </div>
-              <h4 className="font-semibold text-slate-900 text-sm">Modular Monolith Boundary</h4>
-              <p className="text-xs text-stone-600 leading-relaxed">
-                Zero premature microservice complexity. Explicit controller-service-repository layered structure with strict DTO boundaries.
-              </p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {[
+                {
+                  icon: <Layers className="w-5 h-5 text-[#F5B800]" />,
+                  title: 'Branch-Aware Catalog',
+                  desc: 'Manage categories, variants, add-ons, dietary tags, and per-branch price overrides with O(1) Redis cache invalidation.',
+                },
+                {
+                  icon: <CreditCard className="w-5 h-5 text-[#F5B800]" />,
+                  title: '3-Phase Payment & Refund Ledger',
+                  desc: 'External Razorpay calls execute outside DB transactions with idempotency keys, webhook verification, and ShedLock reconciliation.',
+                },
+                {
+                  icon: <Activity className="w-5 h-5 text-[#F5B800]" />,
+                  title: 'Multi-Tenant Observability',
+                  desc: 'Strict tenant isolation, Prometheus/Grafana metrics, sanitized correlation IDs, and private S3/GCS invoice storage.',
+                },
+              ].map((card) => (
+                <motion.div
+                  key={card.title}
+                  whileHover={{ y: -4 }}
+                  transition={{ type: 'spring', stiffness: 380, damping: 24 }}
+                  className="rounded-3xl bg-[#1C1E23] border border-[#2D3038] p-6 space-y-3"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-[#26282E] flex items-center justify-center">
+                    {card.icon}
+                  </div>
+                  <h3 className="text-base font-bold text-white">{card.title}</h3>
+                  <p className="text-sm text-[#9A9890] leading-relaxed">{card.desc}</p>
+                </motion.div>
+              ))}
             </div>
           </div>
         </div>
+      </section>
+
+      {/* 5. FINAL STUDIO CTA BAND */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+        <Reveal>
+          <div className="rounded-[32px] bg-[#FEF6D8] border border-[#F5DC82] p-8 sm:p-12 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
+            <div className="max-w-xl space-y-2.5">
+              <h2 className="text-2xl sm:text-4xl font-extrabold tracking-[-0.03em] text-[#141518]">
+                Ready to experience live table ordering?
+              </h2>
+              <p className="text-sm sm:text-base text-[#575B63]">
+                Open the Customer QR App and Waiter/Kitchen dashboards side-by-side to watch real-time STOMP updates fire across screens.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link to="/customer/entry">
+                <Button variant="primary" size="lg" pill>
+                  <QrCode className="w-4 h-4" />
+                  Try Guest Ordering
+                </Button>
+              </Link>
+              <Link to="/staff/login">
+                <Button variant="outline" size="lg" pill>
+                  Staff Portal
+                  <ArrowRight className="w-4 h-4" />
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </Reveal>
       </section>
     </div>
   );

@@ -28,6 +28,9 @@ export default defineConfig({
           if (id.includes('node_modules/@tanstack/react-query')) {
             return 'query-vendor';
           }
+          if (id.includes('node_modules/framer-motion')) {
+            return 'motion-vendor';
+          }
           return undefined;
         },
       },

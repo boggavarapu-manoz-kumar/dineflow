@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dineflow.io/contracts/schemas/api-error.v1.schema.json",
+  "title": "DineFlow ApiErrorContract v1",
+  "type": "object",
+  "required": ["success", "errorCode", "message", "path", "timestamp"],
+  "properties": {
+    "success": { "type": "boolean", "const": false },
+    "errorCode": { "type": "string", "pattern": "^[A-Z0-9_]{3,64}$" },
+    "message": { "type": "string", "minLength": 1 },
+    "path": { "type": "string" },
+    "correlationId": { "type": ["string", "null"] },
+    "timestamp": { "type": "string", "format": "date-time" }
+  }
+}

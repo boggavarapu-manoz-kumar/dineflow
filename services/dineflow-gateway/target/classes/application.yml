@@ -1,0 +1,50 @@
+server:
+  port: ${GATEWAY_PORT:8090}
+  shutdown: graceful
+
+spring:
+  application:
+    name: dineflow-gateway
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+dineflow:
+  gateway:
+    monolith-url: ${MONOLITH_URL:http://localhost:8080}
+    connect-timeout-ms: 3000
+    read-timeout-ms: 15000
+    routes:
+      # Wave 1 Strangler Fig Seam: flip MEDIA_SERVICE_URL when media-service is deployed
+      - id: media-public-images
+        path-prefix: /api/v1/public/images
+        target-url: ${MEDIA_SERVICE_URL:http://localhost:8080}
+      # Wave 2 Strangler Fig Seam: organization-service
+      - id: organization-service
+        path-prefix: /api/v1/tenants
+        target-url: ${ORGANIZATION_SERVICE_URL:http://localhost:8080}
+      # Wave 3 Strangler Fig Seam: identity-service
+      - id: identity-auth
+        path-prefix: /api/v1/auth
+        target-url: ${IDENTITY_SERVICE_URL:http://localhost:8080}
+      - id: identity-guest-sessions
+        path-prefix: /api/v1/customer-sessions
+        target-url: ${IDENTITY_SERVICE_URL:http://localhost:8080}
+      # Wave 4 Strangler Fig Seam: menu-service
+      - id: menu-customer
+        path-prefix: /api/v1/customer/menu
+        target-url: ${MENU_SERVICE_URL:http://localhost:8080}
+      - id: menu-staff
+        path-prefix: /api/v1/menu
+        target-url: ${MENU_SERVICE_URL:http://localhost:8080}
+      # Wave 6 Strangler Fig Seam: reporting-service
+      - id: reporting-service
+        path-prefix: /api/v1/reports
+        target-url: ${REPORTING_SERVICE_URL:http://localhost:8080}

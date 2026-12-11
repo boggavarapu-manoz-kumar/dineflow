@@ -1,6 +1,6 @@
 package com.dineflow.payment.service;
 
-import com.dineflow.config.CorrelationIdFilter;
+import com.dineflow.common.observability.CorrelationContext;
 import com.dineflow.payment.dto.ReconciliationReport;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -42,7 +42,7 @@ public class ScheduledReconciliationJob {
     @Scheduled(cron = "${dineflow.reconciliation.cron:0 */5 * * * *}")
     @SchedulerLock(name = "paymentReconciliationJob", lockAtLeastFor = "PT30S", lockAtMostFor = "PT4M")
     public void runPeriodicReconciliation() {
-        MDC.put(CorrelationIdFilter.MDC_KEY, CorrelationIdFilter.currentOrNew("job-pay-recon"));
+        MDC.put(CorrelationContext.MDC_KEY, CorrelationContext.currentOrNew("job-pay-recon"));
         long startNanos = System.nanoTime();
         log.info("Starting ShedLock-guarded scheduled payment reconciliation...");
         try {
@@ -54,14 +54,14 @@ public class ScheduledReconciliationJob {
             recordMetrics("payment", "failed", System.nanoTime() - startNanos, null);
             log.error("Scheduled payment reconciliation failed (lock will auto-release safely): {}", ex.getMessage(), ex);
         } finally {
-            MDC.remove(CorrelationIdFilter.MDC_KEY);
+            MDC.remove(CorrelationContext.MDC_KEY);
         }
     }
 
     @Scheduled(cron = "${dineflow.reconciliation.refund-cron:30 */5 * * * *}")
     @SchedulerLock(name = "refundReconciliationJob", lockAtLeastFor = "PT30S", lockAtMostFor = "PT4M")
     public void runPeriodicRefundReconciliation() {
-        MDC.put(CorrelationIdFilter.MDC_KEY, CorrelationIdFilter.currentOrNew("job-ref-recon"));
+        MDC.put(CorrelationContext.MDC_KEY, CorrelationContext.currentOrNew("job-ref-recon"));
         long startNanos = System.nanoTime();
         log.info("Starting ShedLock-guarded scheduled refund reconciliation...");
         try {
@@ -73,7 +73,7 @@ public class ScheduledReconciliationJob {
             recordMetrics("refund", "failed", System.nanoTime() - startNanos, null);
             log.error("Scheduled refund reconciliation failed (lock will auto-release safely): {}", ex.getMessage(), ex);
         } finally {
-            MDC.remove(CorrelationIdFilter.MDC_KEY);
+            MDC.remove(CorrelationContext.MDC_KEY);
         }
     }
 

@@ -1,7 +1,5 @@
 package com.dineflow.realtime;
 
-import com.dineflow.order.domain.RestaurantOrder;
-import com.dineflow.order.repository.RestaurantOrderRepository;
 import com.dineflow.security.DineFlowPrincipal;
 import com.dineflow.security.JwtTokenService;
 import io.jsonwebtoken.Claims;
@@ -42,14 +40,14 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
     private static final Set<String> PAYMENT_PERMS = Set.of("PAYMENT_VIEW", "PAYMENT_PROCESS", "BILL_VIEW", "BILL_COLLECT_PAYMENT", "REFUND_APPROVE", "REPORT_FINANCIAL_VIEW");
 
     private final JwtTokenService jwtTokenService;
-    private final RestaurantOrderRepository orderRepository;
+    private final OrderOwnershipVerifier orderOwnershipVerifier;
     private final WebSocketConnectionTracker connectionTracker;
 
     public WebSocketAuthChannelInterceptor(JwtTokenService jwtTokenService,
-                                           RestaurantOrderRepository orderRepository,
+                                           OrderOwnershipVerifier orderOwnershipVerifier,
                                            WebSocketConnectionTracker connectionTracker) {
         this.jwtTokenService = jwtTokenService;
-        this.orderRepository = orderRepository;
+        this.orderOwnershipVerifier = orderOwnershipVerifier;
         this.connectionTracker = connectionTracker;
     }
 
@@ -136,16 +134,16 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             if (principal.getTenantId() == null || !principal.getTenantId().equals(targetTenant)) {
                 throw new AccessDeniedException("Cross-tenant order WebSocket subscription forbidden");
             }
-            RestaurantOrder order = orderRepository.findByIdAndTenantId(orderId, targetTenant)
+            OrderOwnershipVerifier.OrderAccessSnapshot order = orderOwnershipVerifier.findOrderAccess(orderId, targetTenant)
                     .orElseThrow(() -> new AccessDeniedException("Order not found or inaccessible for WebSocket subscription"));
 
             if ("GUEST".equalsIgnoreCase(principal.getType())) {
-                if (order.getCustomerSessionId() == null || !order.getCustomerSessionId().equals(principal.getUserId())) {
+                if (order.customerSessionId() == null || !order.customerSessionId().equals(principal.getUserId())) {
                     throw new AccessDeniedException("Guest session does not own this order");
                 }
             } else if ("STAFF".equalsIgnoreCase(principal.getType())) {
-                if (principal.getBranchId() != null && order.getBranchId() != null
-                        && !principal.getBranchId().equals(order.getBranchId())) {
+                if (principal.getBranchId() != null && order.branchId() != null
+                        && !principal.getBranchId().equals(order.branchId())) {
                     throw new AccessDeniedException("Cross-branch order WebSocket subscription forbidden");
                 }
             } else {

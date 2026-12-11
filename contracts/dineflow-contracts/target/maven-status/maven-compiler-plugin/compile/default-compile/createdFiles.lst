@@ -1,0 +1,8 @@
+com\dineflow\contracts\v1\DineFlowContracts$ApiErrorContract.class
+com\dineflow\contracts\v1\DineFlowContracts.class
+com\dineflow\contracts\v1\DineFlowContracts$DomainEventEnvelope.class
+com\dineflow\contracts\v1\DineFlowContracts$ApiEnvelope.class
+com\dineflow\contracts\v1\DineFlowContracts$Headers.class
+com\dineflow\contracts\v1\DineFlowContracts$OrderEventPayload.class
+com\dineflow\contracts\v1\DineFlowContracts$PageResult.class
+com\dineflow\contracts\v1\DineFlowContracts$JwtClaims.class

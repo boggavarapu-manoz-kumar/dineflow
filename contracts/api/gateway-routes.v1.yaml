@@ -1,0 +1,33 @@
+openapi: 3.1.0
+info:
+  title: DineFlow API Gateway Public Contract
+  version: 1.0.0
+  description: Strangler Fig public route table preserving /api/v1/** compatibility across extraction waves.
+paths:
+  /api/v1/health:
+    get:
+      summary: Platform health probe
+      responses:
+        "200":
+          description: Service healthy
+  /api/v1/public/images/{tenantId}/{entityId}/{fileName}:
+    get:
+      summary: Wave 1 route -> media-service
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: entityId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: fileName
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Menu image binary
+        "404":
+          description: Image not found

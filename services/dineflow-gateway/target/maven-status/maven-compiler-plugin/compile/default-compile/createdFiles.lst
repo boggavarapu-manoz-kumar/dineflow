@@ -1,0 +1,4 @@
+com\dineflow\gateway\GatewayRoutingProperties.class
+com\dineflow\gateway\GatewayRoutingProperties$RouteRule.class
+com\dineflow\gateway\StranglerProxyController.class
+com\dineflow\gateway\DineflowGatewayApplication.class

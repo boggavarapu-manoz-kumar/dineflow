@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dineflow.io/contracts/events/domain-event-envelope.v1.schema.json",
+  "title": "DineFlow DomainEventEnvelope v1",
+  "type": "object",
+  "required": ["eventId", "eventType", "eventVersion", "sourceService", "tenantId", "payload", "occurredAt"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "type": "string", "pattern": "^[A-Z0-9_]{3,64}$" },
+    "eventVersion": { "type": "string", "const": "1.0" },
+    "sourceService": { "type": "string", "minLength": 2, "maxLength": 64 },
+    "tenantId": { "type": "string", "format": "uuid" },
+    "branchId": { "type": ["string", "null"], "format": "uuid" },
+    "resourceId": { "type": ["string", "null"], "format": "uuid" },
+    "correlationId": { "type": ["string", "null"], "maxLength": 64 },
+    "payload": { "type": "object" },
+    "occurredAt": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

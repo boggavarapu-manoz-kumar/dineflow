@@ -1,9 +1,11 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MotionConfig } from 'framer-motion';
 import { AuthProvider } from '@/context/AuthContext';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
+import { AdminWorkspaceLayout } from '@/components/layout/AdminWorkspaceLayout';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { ProtectedRoute, RoleGuard } from '@/components/guards/AuthGuards';
@@ -21,6 +23,7 @@ const FinancialDashboardPage = lazy(() => import('@/pages/staff/FinancialDashboa
 const FinancialAdminDashboardPage = lazy(() => import('@/pages/staff/FinancialAdminDashboardPage').then(m => ({ default: m.FinancialAdminDashboardPage })));
 const WaiterDashboardPage = lazy(() => import('@/pages/staff/WaiterDashboardPage').then(m => ({ default: m.WaiterDashboardPage })));
 const KitchenDisplayPage = lazy(() => import('@/pages/staff/KitchenDisplayPage').then(m => ({ default: m.KitchenDisplayPage })));
+const SuperAdminDashboardPage = lazy(() => import('@/pages/admin/SuperAdminDashboardPage').then(m => ({ default: m.SuperAdminDashboardPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -39,10 +42,11 @@ const RouteLoader: React.FC = () => (
 
 export const App: React.FC = () => {
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <BrowserRouter>
-          <div className="min-h-screen flex flex-col bg-stone-50 text-slate-900 selection:bg-emerald-600 selection:text-white">
+    <MotionConfig reducedMotion="user">
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <BrowserRouter>
+          <div className="min-h-screen flex flex-col bg-[#FAF8F3] text-[#141518] selection:bg-[#F5B800] selection:text-[#141518]">
             <Navbar />
             <main className="flex-1">
               <ErrorBoundary>
@@ -67,7 +71,9 @@ export const App: React.FC = () => {
                     element={
                       <ProtectedRoute>
                         <RoleGuard allowedRoles={['HOTEL_OWNER', 'HOTEL_ADMIN', 'BRANCH_MANAGER']}>
-                          <MenuManagementPage />
+                          <AdminWorkspaceLayout title="Menu Catalog">
+                            <MenuManagementPage />
+                          </AdminWorkspaceLayout>
                         </RoleGuard>
                       </ProtectedRoute>
                     }
@@ -77,7 +83,9 @@ export const App: React.FC = () => {
                     element={
                       <ProtectedRoute>
                         <RoleGuard allowedRoles={['HOTEL_OWNER', 'HOTEL_ADMIN', 'BRANCH_MANAGER']}>
-                          <MenuManagementPage />
+                          <AdminWorkspaceLayout title="Menu Catalog">
+                            <MenuManagementPage />
+                          </AdminWorkspaceLayout>
                         </RoleGuard>
                       </ProtectedRoute>
                     }
@@ -87,7 +95,9 @@ export const App: React.FC = () => {
                     element={
                       <ProtectedRoute>
                         <RoleGuard allowedRoles={['HOTEL_OWNER', 'HOTEL_ADMIN', 'BRANCH_MANAGER']}>
-                          <PromotionManagementPage />
+                          <AdminWorkspaceLayout title="Promotions & Coupons">
+                            <PromotionManagementPage />
+                          </AdminWorkspaceLayout>
                         </RoleGuard>
                       </ProtectedRoute>
                     }
@@ -97,7 +107,9 @@ export const App: React.FC = () => {
                     element={
                       <ProtectedRoute>
                         <RoleGuard allowedRoles={['HOTEL_OWNER', 'HOTEL_ADMIN', 'BRANCH_MANAGER']}>
-                          <FinancialDashboardPage />
+                          <AdminWorkspaceLayout title="Analytics & Reports">
+                            <FinancialDashboardPage />
+                          </AdminWorkspaceLayout>
                         </RoleGuard>
                       </ProtectedRoute>
                     }
@@ -107,7 +119,9 @@ export const App: React.FC = () => {
                     element={
                       <ProtectedRoute>
                         <RoleGuard allowedRoles={['SUPER_ADMIN', 'HOTEL_OWNER', 'HOTEL_ADMIN', 'BRANCH_MANAGER', 'CASHIER', 'WAITER']}>
-                          <FinancialAdminDashboardPage />
+                          <AdminWorkspaceLayout title="Finance & Billing">
+                            <FinancialAdminDashboardPage />
+                          </AdminWorkspaceLayout>
                         </RoleGuard>
                       </ProtectedRoute>
                     }
@@ -142,11 +156,9 @@ export const App: React.FC = () => {
                     element={
                       <ProtectedRoute>
                         <RoleGuard allowedRoles={['SUPER_ADMIN']}>
-                          <div className="max-w-7xl mx-auto px-4 py-12">
-                            <h1 className="text-3xl font-bold text-white bg-slate-950 p-6 rounded-2xl">
-                              DineFlow Super Admin Portal
-                            </h1>
-                          </div>
+                          <AdminWorkspaceLayout title="Platform Control">
+                            <SuperAdminDashboardPage />
+                          </AdminWorkspaceLayout>
                         </RoleGuard>
                       </ProtectedRoute>
                     }
@@ -159,9 +171,10 @@ export const App: React.FC = () => {
             </main>
             <Footer />
           </div>
-        </BrowserRouter>
-      </AuthProvider>
-    </QueryClientProvider>
+          </BrowserRouter>
+        </AuthProvider>
+      </QueryClientProvider>
+    </MotionConfig>
   );
 };
 
