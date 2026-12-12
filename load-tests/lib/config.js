@@ -18,6 +18,12 @@ export function assertStagingSafety(baseUrl) {
  */
 export function buildStagesForProfile(profileName) {
   switch ((profileName || 'baseline').toLowerCase()) {
+    case 'smoke':
+      return [
+        { duration: '10s', target: 2 },
+        { duration: '15s', target: 2 },
+        { duration: '5s', target: 0 },
+      ];
     case 'baseline':
       return [
         { duration: '15s', target: 5 },
@@ -37,6 +43,14 @@ export function buildStagesForProfile(profileName) {
         { duration: '5m', target: 100 },
         { duration: '1m', target: 0 },
       ];
+    case 'stress':
+      return [
+        { duration: '1m', target: 50 },
+        { duration: '2m', target: 120 },
+        { duration: '2m', target: 200 },
+        { duration: '1m', target: 0 },
+      ];
+    case 'spike':
     case 'burst':
       return [
         { duration: '20s', target: 10 },
@@ -44,6 +58,7 @@ export function buildStagesForProfile(profileName) {
         { duration: '30s', target: 10 },
         { duration: '15s', target: 0 },
       ];
+    case 'soak':
     case 'sustained':
       return [
         { duration: '2m', target: 60 },
@@ -57,6 +72,6 @@ export function buildStagesForProfile(profileName) {
         { duration: '1m', target: 0 },
       ];
     default:
-      fail(`Unsupported PROFILE=${profileName}. Expected: baseline|normal|peak|burst|sustained|recovery`);
+      fail(`Unsupported PROFILE=${profileName}. Expected: smoke|baseline|normal|peak|stress|spike|soak|recovery`);
   }
 }

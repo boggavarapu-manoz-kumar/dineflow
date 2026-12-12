@@ -1,6 +1,11 @@
 server:
   shutdown: graceful
   forward-headers-strategy: native
+  tomcat:
+    threads:
+      max: ${TOMCAT_MAX_THREADS:200}
+    accept-count: ${TOMCAT_ACCEPT_COUNT:100}
+    connection-timeout: 10s
   error:
     include-stacktrace: never
     include-message: never
@@ -28,6 +33,8 @@ spring:
       idle-timeout: 300000
       max-lifetime: 1200000
       leak-detection-threshold: 30000
+  transaction:
+    default-timeout: 30
   jpa:
     open-in-view: false
     hibernate:
@@ -35,6 +42,10 @@ spring:
     properties:
       hibernate:
         format_sql: false
+      jakarta:
+        persistence:
+          query:
+            timeout: 15000
   flyway:
     enabled: true
     baseline-on-migrate: false
@@ -87,7 +98,7 @@ dineflow:
   rate-limit:
     enabled: true
     store: ${RATE_LIMIT_STORE:redis}
-    fail-open: true
+    fail-open: ${RATE_LIMIT_FAIL_OPEN:true}
   realtime:
     fanout: ${REALTIME_FANOUT:redis}
   reconciliation:

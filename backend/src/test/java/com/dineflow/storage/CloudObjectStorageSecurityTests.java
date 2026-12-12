@@ -266,6 +266,89 @@ class CloudObjectStorageSecurityTests {
     }
 
     @Test
+    void restaurantLogoCategoryAndPixelDimensionBombGuardVerified() {
+        UUID tenantId = UUID.randomUUID();
+        UUID branchId = UUID.randomUUID();
+
+        StorageObjectMetadata logoMeta = objectStorageService.upload(new StorageUploadRequest(
+                tenantId, branchId, StorageCategory.RESTAURANT_LOGO, tenantId,
+                "brand-logo.png", "image/png", VALID_PNG_BYTES
+        ));
+        assertTrue(logoMeta.objectKey().startsWith("images/logos/" + tenantId + "/" + tenantId + "/"));
+        assertTrue(objectStorageService.downloadMenuImage(logoMeta.objectKey()).isPresent());
+
+        // PNG with valid IHDR declaring 8192 x 8192 pixels (> 4096 max) must be rejected
+        byte[] bombPng = new byte[]{
+                (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                0x00, 0x00, 0x00, 0x0D, 'I', 'H', 'D', 'R',
+                0x00, 0x00, 0x20, 0x00, // width = 8192
+                0x00, 0x00, 0x20, 0x00  // height = 8192
+        };
+        BusinessException dimEx = assertThrows(BusinessException.class, () ->
+                objectStorageService.upload(new StorageUploadRequest(
+                        tenantId, null, StorageCategory.MENU_IMAGE, branchId, "bomb.png", "image/png", bombPng)));
+        assertEquals("IMAGE_DIMENSIONS_EXCEEDED", dimEx.getErrorCode());
+    }
+
+    @Test
+    void migrationInventoryIdempotencyRetryAndFailedSourcePreservation(@TempDir Path tempSource, @TempDir Path tempTarget) throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        Path imgDir = tempSource.resolve("images/" + tenantId + "/item-1");
+        Files.createDirectories(imgDir);
+        Path imgFile = imgDir.resolve("dish.png");
+        Files.write(imgFile, VALID_PNG_BYTES);
+
+        // 1. Non-destructive inventory
+        StorageMigrationService.InventorySummary inv = migrationService.inventoryDirectory(tempSource);
+        assertEquals(1, inv.totalFiles());
+        assertEquals(VALID_PNG_BYTES.length, inv.totalBytes());
+        assertTrue(inv.tenantSegments().contains(tenantId.toString()));
+
+        // 2. Transient failure on first attempt succeeds on retry
+        StorageProperties targetProps = new StorageProperties();
+        targetProps.setLocalRootPath(tempTarget.toString());
+        LocalBinaryObjectStorage realTarget = new LocalBinaryObjectStorage(targetProps);
+        java.util.concurrent.atomic.AtomicInteger attempts = new java.util.concurrent.atomic.AtomicInteger(0);
+        BinaryObjectStorage flakyTarget = new BinaryObjectStorage() {
+            @Override public void putObject(String key, byte[] content, String contentType) { putObject(key, content, contentType, java.util.Map.of()); }
+            @Override public void putObject(String key, byte[] content, String contentType, java.util.Map<String, String> metadata) {
+                if (attempts.incrementAndGet() == 1) {
+                    throw new RuntimeException("Transient S3 503");
+                }
+                realTarget.putObject(key, content, contentType, metadata);
+            }
+            @Override public Optional<byte[]> getObject(String key) { return realTarget.getObject(key); }
+            @Override public void deleteObject(String key) { realTarget.deleteObject(key); }
+            @Override public boolean exists(String key) { return realTarget.exists(key); }
+            @Override public String getStorageBackendName() { return "FLAKY_S3"; }
+        };
+
+        StorageMigrationService.MigrationSummary retrySummary =
+                migrationService.migrateDirectoryToTarget(tempSource, flakyTarget, false, 2);
+        assertEquals(1, retrySummary.migratedFiles());
+        assertEquals(1, retrySummary.verifiedCount());
+        assertEquals(0, retrySummary.failedCount());
+        assertEquals(2, attempts.get());
+
+        // 3. Re-running migration is idempotent (skips already verified object)
+        StorageMigrationService.MigrationSummary secondRun =
+                migrationService.migrateDirectoryToTarget(tempSource, realTarget, false, 1);
+        assertEquals(0, secondRun.migratedFiles());
+        assertEquals(1, secondRun.skippedAlreadyPresent());
+        assertEquals(1, secondRun.verifiedCount());
+
+        // 4. Permanent failure NEVER deletes source file even when deleteVerifiedSource=true
+        BinaryObjectStorage alwaysFailingTarget = mock(BinaryObjectStorage.class);
+        when(alwaysFailingTarget.exists(any())).thenReturn(false);
+        org.mockito.Mockito.doThrow(new RuntimeException("S3 down"))
+                .when(alwaysFailingTarget).putObject(any(), any(), any(), any());
+        StorageMigrationService.MigrationSummary failedSummary =
+                migrationService.migrateDirectoryToTarget(tempSource, alwaysFailingTarget, true, 1);
+        assertEquals(1, failedSummary.failedCount());
+        assertTrue(Files.exists(imgFile), "Source file MUST NOT be deleted when migration fails");
+    }
+
+    @Test
     void productionValidatorRejectsLocalStorageAndMissingS3Bucket() {
         StorageProperties localProps = new StorageProperties();
         localProps.setType("local");

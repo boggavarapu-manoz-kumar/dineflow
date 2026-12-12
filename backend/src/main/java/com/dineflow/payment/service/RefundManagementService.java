@@ -31,6 +31,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
@@ -211,11 +212,25 @@ public class RefundManagementService {
         });
 
         // Phase B: External gateway refund call strictly OUTSIDE database transaction
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            log.warn("Unexpected active DB transaction detected before Phase B gateway refund call for refund {}", phaseA.refundId());
+        }
         PaymentGatewayProvider.GatewayRefundResult refundResult = null;
         if (phaseA.method() == RefundMethod.ONLINE_GATEWAY && phaseA.providerType() != PaymentProviderType.CASH_REGISTER) {
             PaymentGatewayProvider gateway = providers.get(phaseA.providerType());
             if (gateway != null) {
-                refundResult = gateway.processRefund(phaseA.payment(), phaseA.amount(), phaseA.reason());
+                try {
+                    refundResult = gateway.processRefund(phaseA.payment(), phaseA.amount(), phaseA.reason());
+                } catch (Exception unexpected) {
+                    log.error("Unexpected exception during Phase B gateway refund call for refund {} — leaving INITIATED for reconciliation: {}",
+                            phaseA.refundId(), unexpected.getMessage());
+                    refundResult = new PaymentGatewayProvider.GatewayRefundResult(
+                            false, null, BigDecimal.ZERO,
+                            "GATEWAY_REFUND_UNEXPECTED_ERROR",
+                            "Unexpected gateway refund error; outcome ambiguous: " + unexpected.getMessage(),
+                            true
+                    );
+                }
             }
         }
 
@@ -223,7 +238,9 @@ public class RefundManagementService {
         record PhaseCOutcome(RefundResponse response, HttpStatus errorStatus, String errorCode, String errorMessage) {}
 
         final PaymentGatewayProvider.GatewayRefundResult finalResult = refundResult;
-        PhaseCOutcome outcome = transactionTemplate.execute(status -> {
+        PhaseCOutcome outcome;
+        try {
+            outcome = transactionTemplate.execute(status -> {
             RestaurantRefund refund = refundRepository.findByIdAndTenantIdForUpdate(phaseA.refundId(), tenantId)
                     .orElseThrow(() -> new BusinessException("Refund record not found", HttpStatus.NOT_FOUND, "REFUND_NOT_FOUND"));
             RestaurantPayment payment = paymentRepository.findByIdAndTenantIdForUpdate(phaseA.paymentId(), tenantId)
@@ -315,7 +332,15 @@ public class RefundManagementService {
                     saved.getRefundReference(), payment.getPaymentReference(), saved.getRefundAmount());
 
             return new PhaseCOutcome(toRefundResponse(saved), null, null, null);
-        });
+            });
+        } catch (RuntimeException dbEx) {
+            if (finalResult != null && finalResult.isSuccess()) {
+                log.error("CRITICAL_REFUND_RECONCILIATION_ALERT: Phase C DB persistence failed after gateway refund succeeded. " +
+                                "refundId={}, paymentId={}, providerRefundId={}, error={}",
+                        phaseA.refundId(), phaseA.paymentId(), finalResult.providerRefundId(), dbEx.getMessage());
+            }
+            throw dbEx;
+        }
 
         if (outcome.errorStatus() != null) {
             throw new BusinessException(outcome.errorMessage(), outcome.errorStatus(), outcome.errorCode());
@@ -338,7 +363,15 @@ public class RefundManagementService {
 
     @Transactional(readOnly = true)
     public List<RefundResponse> getRefundsForPayment(DineFlowPrincipal principal, UUID paymentId) {
-        return refundRepository.findAllByPaymentIdAndTenantId(paymentId, principal.getTenantId()).stream()
+        UUID tenantId = principal.getTenantId();
+        RestaurantPayment payment = paymentRepository.findByIdAndTenantId(paymentId, tenantId)
+                .orElseThrow(() -> new BusinessException("Payment record not found", HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND"));
+        if (principal.getBranchId() != null && payment.getBranchId() != null
+                && !principal.getBranchId().equals(payment.getBranchId())) {
+            throw new BusinessException("Unauthorized cross-branch refund history access",
+                    HttpStatus.FORBIDDEN, "CROSS_BRANCH_ACCESS");
+        }
+        return refundRepository.findAllByPaymentIdAndTenantId(paymentId, tenantId).stream()
                 .map(this::toRefundResponse)
                 .toList();
     }

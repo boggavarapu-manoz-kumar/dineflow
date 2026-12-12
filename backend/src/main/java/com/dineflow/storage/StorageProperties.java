@@ -11,6 +11,8 @@ public class StorageProperties {
     private String localRootPath = "uploads";
     private boolean localFallbackReadEnabled = true;
     private long maxImageSizeBytes = 5L * 1024 * 1024; // 5 MB
+    private int maxImageWidth = 4096;
+    private int maxImageHeight = 4096;
     private long maxDocumentSizeBytes = 10L * 1024 * 1024; // 10 MB
     private long presignedUrlDefaultTtlSeconds = 300; // 5 minutes
     private long presignedUrlMaxTtlSeconds = 900; // 15 minutes hard cap
@@ -49,6 +51,10 @@ public class StorageProperties {
     public void setLocalFallbackReadEnabled(boolean localFallbackReadEnabled) { this.localFallbackReadEnabled = localFallbackReadEnabled; }
     public long getMaxImageSizeBytes() { return maxImageSizeBytes; }
     public void setMaxImageSizeBytes(long maxImageSizeBytes) { this.maxImageSizeBytes = maxImageSizeBytes; }
+    public int getMaxImageWidth() { return maxImageWidth; }
+    public void setMaxImageWidth(int maxImageWidth) { this.maxImageWidth = maxImageWidth; }
+    public int getMaxImageHeight() { return maxImageHeight; }
+    public void setMaxImageHeight(int maxImageHeight) { this.maxImageHeight = maxImageHeight; }
     public long getMaxDocumentSizeBytes() { return maxDocumentSizeBytes; }
     public void setMaxDocumentSizeBytes(long maxDocumentSizeBytes) { this.maxDocumentSizeBytes = maxDocumentSizeBytes; }
     public long getPresignedUrlDefaultTtlSeconds() { return presignedUrlDefaultTtlSeconds; }

@@ -13,6 +13,7 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -35,11 +36,15 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest
@@ -254,6 +259,81 @@ class DistributedRateLimitingAndCacheTests {
                     tenantB, "Hotel B Should Not Load", "INR", BigDecimal.ZERO, BigDecimal.ZERO, List.of());
         });
         assertEquals(4, dbLoads.get());
+    }
+
+    @Test
+    void orderSubmissionAndSensitiveAdminEndpointsAreMethodAwareRateLimited() {
+        assertEquals(RateLimitCategory.ORDER_SUBMISSION,
+                rateLimitingFilter.resolveCategoryForRequest("POST", "/api/v1/customer/orders"));
+        assertNull(rateLimitingFilter.resolveCategoryForRequest("GET", "/api/v1/customer/orders"),
+                "GET order tracking polling should not be throttled by ORDER_SUBMISSION");
+
+        assertEquals(RateLimitCategory.ADMIN_SENSITIVE,
+                rateLimitingFilter.resolveCategoryForRequest("POST", "/api/v1/platform/reconciliation/run"));
+        assertEquals(RateLimitCategory.ADMIN_SENSITIVE,
+                rateLimitingFilter.resolveCategoryForRequest("PATCH", "/api/v1/staff/123/role"));
+        assertNull(rateLimitingFilter.resolveCategoryForRequest("GET", "/api/v1/platform/overview"));
+    }
+
+    @Test
+    void legacyRateLimiterFacadeHashesRawIpsAndAppliesSensitiveFallbackOnOutage() {
+        StringRedisTemplate brokenRedis = mock(StringRedisTemplate.class);
+        List<String> capturedKeys = new java.util.ArrayList<>();
+        when(brokenRedis.execute(any(RedisScript.class), anyList(), any())).thenAnswer(inv -> {
+            @SuppressWarnings("unchecked")
+            List<String> keys = inv.getArgument(1);
+            capturedKeys.addAll(keys);
+            throw new RedisConnectionFailureException("Simulated outage");
+        });
+
+        RateLimitProperties props = new RateLimitProperties();
+        props.setStore("redis");
+        RedisRateLimiterService redisLimiter = new RedisRateLimiterService(brokenRedis, props, new SimpleMeterRegistry());
+        com.dineflow.security.RateLimiterService legacyFacade = new com.dineflow.security.RateLimiterService(redisLimiter);
+
+        // Conservative LOCAL_FALLBACK for AUTH_LOGIN with maxTokens=4 allows 2 then blocks 3rd
+        assertTrue(legacyFacade.tryAcquire("login:203.0.113.88", 4, 60));
+        assertTrue(legacyFacade.tryAcquire("login:203.0.113.88", 4, 60));
+        assertFalse(legacyFacade.tryAcquire("login:203.0.113.88", 4, 60));
+
+        assertFalse(capturedKeys.isEmpty());
+        for (String key : capturedKeys) {
+            assertFalse(key.contains("203.0.113.88"), "Raw client IP must never appear in Redis key: " + key);
+            assertTrue(key.startsWith("dineflow:rl:v1:login:"));
+        }
+    }
+
+    @Test
+    void menuCacheRecoversFromCorruptedRedisJsonAndSetsVersionKeyTtl() {
+        StringRedisTemplate mockRedis = mock(StringRedisTemplate.class);
+        @SuppressWarnings("unchecked")
+        ValueOperations<String, String> valueOps = mock(ValueOperations.class);
+        when(mockRedis.opsForValue()).thenReturn(valueOps);
+
+        UUID tenantId = UUID.randomUUID();
+        UUID branchId = UUID.randomUUID();
+        String verKey = "dineflow:cache:v1:menu:ver:" + tenantId;
+        String dataKey = "dineflow:cache:v1:menu:data:" + tenantId + ":" + branchId + ":v1";
+
+        when(valueOps.get(verKey)).thenReturn("1");
+        when(valueOps.get(dataKey)).thenReturn("{corrupted-json-payload", (String) null);
+
+        RateLimitProperties props = new RateLimitProperties();
+        props.setStore("redis");
+        SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+
+        MenuProjectionCacheService redisCache = new MenuProjectionCacheService(props, mockRedis, metrics, 120);
+        MenuProjectionCacheService.CachedMenuProjection result = redisCache.getOrLoad(tenantId, branchId, () ->
+                new MenuProjectionCacheService.CachedMenuProjection(
+                        tenantId, "Recovered Bistro", "INR", BigDecimal.ZERO, BigDecimal.ZERO, List.of()));
+
+        assertEquals("Recovered Bistro", result.restaurantName());
+        verify(mockRedis).delete(dataKey);
+        assertEquals(1.0, metrics.counter("dineflow.cache.requests", "cache", "public_menu", "outcome", "serialization_error").count());
+
+        redisCache.evictTenantMenu(tenantId);
+        verify(valueOps).increment(verKey);
+        verify(mockRedis).expire(eq(verKey), any(Duration.class));
     }
 
     @Test

@@ -66,6 +66,10 @@ class ObservabilityAndCorrelationTests {
                 .getHeader("X-Correlation-ID");
         assertNotNull(returnedHeader);
         assertFalse(returnedHeader.contains("bad"));
+
+        // Valid W3C traceparent extracts 32-hex traceId; malformed traceparent is safely ignored
+        assertTrue(CorrelationIdFilter.extractSafeTraceId("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01").isPresent());
+        assertFalse(CorrelationIdFilter.extractSafeTraceId("invalid\r\ntrace").isPresent());
     }
 
     @Test

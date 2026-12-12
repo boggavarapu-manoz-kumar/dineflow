@@ -15,17 +15,40 @@ spring:
       max-file-size: 6MB
       max-request-size: 10MB
   datasource:
-    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME:dineflow_staging}?currentSchema=${DB_SCHEMA:public}&sslmode=${DB_SSL_MODE:prefer}
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME:dineflow_staging}?currentSchema=${DB_SCHEMA:public}&sslmode=${DB_SSL_MODE:require}
     username: ${DB_USER}
     password: ${DB_PASSWORD}
     hikari:
       maximum-pool-size: ${DB_POOL_MAX:15}
       minimum-idle: ${DB_POOL_MIN:3}
+      connection-timeout: 15000
+      idle-timeout: 300000
+      max-lifetime: 1200000
+      leak-detection-threshold: 30000
+  transaction:
+    default-timeout: 30
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: false
+      jakarta:
+        persistence:
+          query:
+            timeout: 15000
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL_ENABLED:true}
+      timeout: 2s
 
 management:
   endpoints:

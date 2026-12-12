@@ -57,7 +57,7 @@ public class ObjectStorageService {
             throw new BusinessException("Uploaded file content is empty", HttpStatus.BAD_REQUEST, "EMPTY_FILE");
         }
 
-        long maxAllowed = (request.category() == StorageCategory.MENU_IMAGE)
+        long maxAllowed = request.category().isPublicImageCategory()
                 ? properties.getMaxImageSizeBytes()
                 : properties.getMaxDocumentSizeBytes();
         if (content.length > maxAllowed) {
@@ -233,13 +233,14 @@ public class ObjectStorageService {
     }
 
     private void validateContentTypeAndMagicBytes(StorageCategory category, String contentType, byte[] content) {
-        if (category == StorageCategory.MENU_IMAGE) {
+        if (category.isPublicImageCategory()) {
             if (!ALLOWED_IMAGE_TYPES.contains(contentType)) {
                 throw new BusinessException("Only JPEG, PNG, and WebP images are permitted", HttpStatus.BAD_REQUEST, "INVALID_IMAGE_TYPE");
             }
             if (!matchesImageMagicBytes(contentType, content)) {
                 throw new BusinessException("File content does not match declared image content type", HttpStatus.BAD_REQUEST, "IMAGE_SIGNATURE_MISMATCH");
             }
+            validateImageDimensions(contentType, content);
         } else if (category == StorageCategory.INVOICE_PDF) {
             if (!"application/pdf".equals(contentType)) {
                 throw new BusinessException("Invoices must be application/pdf", HttpStatus.BAD_REQUEST, "INVALID_DOCUMENT_TYPE");
@@ -256,6 +257,44 @@ public class ObjectStorageService {
             } else if (ALLOWED_IMAGE_TYPES.contains(contentType) && !matchesImageMagicBytes(contentType, content)) {
                 throw new BusinessException("File content does not match declared image content type", HttpStatus.BAD_REQUEST, "CONTENT_SIGNATURE_MISMATCH");
             }
+        }
+    }
+
+    /**
+     * Guards against pixel-flood / decompression-bomb uploads by inspecting PNG IHDR
+     * or ImageIO decoded dimensions when full image frames are present.
+     */
+    private void validateImageDimensions(String contentType, byte[] data) {
+        int maxW = properties.getMaxImageWidth();
+        int maxH = properties.getMaxImageHeight();
+        if ("image/png".equals(contentType) && data.length >= 24
+                && data[12] == 'I' && data[13] == 'H' && data[14] == 'D' && data[15] == 'R') {
+            int width = ((data[16] & 0xFF) << 24) | ((data[17] & 0xFF) << 16)
+                    | ((data[18] & 0xFF) << 8) | (data[19] & 0xFF);
+            int height = ((data[20] & 0xFF) << 24) | ((data[21] & 0xFF) << 16)
+                    | ((data[22] & 0xFF) << 8) | (data[23] & 0xFF);
+            if (width <= 0 || height <= 0 || width > maxW || height > maxH) {
+                throw new BusinessException(
+                        "Image dimensions (" + width + "x" + height + ") exceed allowed maximum of " + maxW + "x" + maxH,
+                        HttpStatus.BAD_REQUEST,
+                        "IMAGE_DIMENSIONS_EXCEEDED"
+                );
+            }
+            return;
+        }
+        try (var bais = new java.io.ByteArrayInputStream(data)) {
+            java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(bais);
+            if (img != null && (img.getWidth() > maxW || img.getHeight() > maxH)) {
+                throw new BusinessException(
+                        "Image dimensions (" + img.getWidth() + "x" + img.getHeight() + ") exceed allowed maximum of " + maxW + "x" + maxH,
+                        HttpStatus.BAD_REQUEST,
+                        "IMAGE_DIMENSIONS_EXCEEDED"
+                );
+            }
+        } catch (BusinessException be) {
+            throw be;
+        } catch (Exception ignored) {
+            // Minimal header stubs or unsupported decoders fall back to magic-byte + byte-size guards
         }
     }
 

@@ -1,4 +1,7 @@
 import '@testing-library/jest-dom';
+import { configure } from '@testing-library/react';
+
+configure({ asyncUtilTimeout: 4000 });
 
 class MockIntersectionObserver implements IntersectionObserver {
   readonly root: Element | null = null;

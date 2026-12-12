@@ -2,6 +2,7 @@ package com.dineflow.menu.service;
 
 import com.dineflow.menu.dto.CustomerMenuResponse;
 import com.dineflow.security.ratelimit.RateLimitProperties;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
@@ -32,6 +33,7 @@ public class MenuProjectionCacheService {
     private static final Logger log = LoggerFactory.getLogger(MenuProjectionCacheService.class);
     private static final String VERSION_KEY_PREFIX = "dineflow:cache:v1:menu:ver:";
     private static final String DATA_KEY_PREFIX = "dineflow:cache:v1:menu:data:";
+    private static final Duration VERSION_KEY_TTL = Duration.ofDays(30);
     private static final int MAX_LOCAL_ENTRIES = 5_000;
 
     public record CachedMenuProjection(
@@ -111,7 +113,9 @@ public class MenuProjectionCacheService {
         }
         if (useRedis) {
             try {
-                redisTemplate.opsForValue().increment(VERSION_KEY_PREFIX + tenantId);
+                String versionKey = VERSION_KEY_PREFIX + tenantId;
+                redisTemplate.opsForValue().increment(versionKey);
+                redisTemplate.expire(versionKey, VERSION_KEY_TTL);
                 return;
             } catch (Exception ex) {
                 log.warn("Redis cache invalidation error for tenant={}: {}", tenantId, ex.getClass().getSimpleName());
@@ -140,6 +144,15 @@ public class MenuProjectionCacheService {
                 String json = redisTemplate.opsForValue().get(dataKey);
                 if (json != null && !json.isBlank()) {
                     return objectMapper.readValue(json, CachedMenuProjection.class);
+                }
+                return null;
+            } catch (JsonProcessingException ex) {
+                log.warn("Redis menu cache deserialization failed for key={}; evicting corrupt entry", dataKey);
+                recordCacheMetric("serialization_error");
+                try {
+                    redisTemplate.delete(dataKey);
+                } catch (Exception ignored) {
+                    // Best-effort cleanup
                 }
                 return null;
             } catch (Exception ex) {

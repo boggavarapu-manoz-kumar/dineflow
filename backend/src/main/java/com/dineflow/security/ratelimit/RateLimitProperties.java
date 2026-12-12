@@ -19,9 +19,11 @@ public class RateLimitProperties {
     private int authLimitPerMinute = 15;
     private int guestSessionLimitPerMinute = 40;
     private int qrValidationLimitPerMinute = 60;
+    private int orderSubmissionLimitPerMinute = 30;
     private int paymentInitiateLimitPerMinute = 20;
     private int couponLimitPerMinute = 25;
     private int refundRequestLimitPerMinute = 15;
+    private int adminSensitiveLimitPerMinute = 30;
     private int publicMenuLimitPerMinute = 120;
     private int mediaDocumentLimitPerMinute = 120;
     private int webhookLimitPerMinute = 300;
@@ -37,9 +39,11 @@ public class RateLimitProperties {
             case AUTH_LOGIN -> authLimitPerMinute;
             case GUEST_SESSION -> guestSessionLimitPerMinute;
             case QR_VALIDATION -> qrValidationLimitPerMinute;
+            case ORDER_SUBMISSION -> orderSubmissionLimitPerMinute;
             case PAYMENT_INITIATE -> paymentInitiateLimitPerMinute;
             case COUPON_REDEEM -> couponLimitPerMinute;
             case REFUND_REQUEST -> refundRequestLimitPerMinute;
+            case ADMIN_SENSITIVE -> adminSensitiveLimitPerMinute;
             case PUBLIC_MENU -> publicMenuLimitPerMinute;
             case MEDIA_DOCUMENT -> mediaDocumentLimitPerMinute;
             case WEBHOOK -> webhookLimitPerMinute;
@@ -73,12 +77,16 @@ public class RateLimitProperties {
     public void setGuestSessionLimitPerMinute(int guestSessionLimitPerMinute) { this.guestSessionLimitPerMinute = guestSessionLimitPerMinute; }
     public int getQrValidationLimitPerMinute() { return qrValidationLimitPerMinute; }
     public void setQrValidationLimitPerMinute(int qrValidationLimitPerMinute) { this.qrValidationLimitPerMinute = qrValidationLimitPerMinute; }
+    public int getOrderSubmissionLimitPerMinute() { return orderSubmissionLimitPerMinute; }
+    public void setOrderSubmissionLimitPerMinute(int orderSubmissionLimitPerMinute) { this.orderSubmissionLimitPerMinute = orderSubmissionLimitPerMinute; }
     public int getPaymentInitiateLimitPerMinute() { return paymentInitiateLimitPerMinute; }
     public void setPaymentInitiateLimitPerMinute(int paymentInitiateLimitPerMinute) { this.paymentInitiateLimitPerMinute = paymentInitiateLimitPerMinute; }
     public int getCouponLimitPerMinute() { return couponLimitPerMinute; }
     public void setCouponLimitPerMinute(int couponLimitPerMinute) { this.couponLimitPerMinute = couponLimitPerMinute; }
     public int getRefundRequestLimitPerMinute() { return refundRequestLimitPerMinute; }
     public void setRefundRequestLimitPerMinute(int refundRequestLimitPerMinute) { this.refundRequestLimitPerMinute = refundRequestLimitPerMinute; }
+    public int getAdminSensitiveLimitPerMinute() { return adminSensitiveLimitPerMinute; }
+    public void setAdminSensitiveLimitPerMinute(int adminSensitiveLimitPerMinute) { this.adminSensitiveLimitPerMinute = adminSensitiveLimitPerMinute; }
     public int getPublicMenuLimitPerMinute() { return publicMenuLimitPerMinute; }
     public void setPublicMenuLimitPerMinute(int publicMenuLimitPerMinute) { this.publicMenuLimitPerMinute = publicMenuLimitPerMinute; }
     public int getMediaDocumentLimitPerMinute() { return mediaDocumentLimitPerMinute; }

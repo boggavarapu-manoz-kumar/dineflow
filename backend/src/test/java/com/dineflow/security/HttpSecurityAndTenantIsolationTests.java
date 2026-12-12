@@ -9,7 +9,9 @@ import com.dineflow.order.repository.RestaurantOrderRepository;
 import com.dineflow.payment.domain.PaymentMethod;
 import com.dineflow.payment.domain.PaymentProviderType;
 import com.dineflow.payment.domain.PaymentStatus;
+import com.dineflow.payment.domain.PaymentWebhookEvent;
 import com.dineflow.payment.domain.RestaurantPayment;
+import com.dineflow.payment.repository.PaymentWebhookEventRepository;
 import com.dineflow.payment.repository.RestaurantPaymentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,6 +59,9 @@ class HttpSecurityAndTenantIsolationTests {
 
     @Autowired
     private RestaurantOrderRepository orderRepository;
+
+    @Autowired
+    private PaymentWebhookEventRepository webhookEventRepository;
 
     private MockMvc mockMvc;
 
@@ -231,5 +236,68 @@ class HttpSecurityAndTenantIsolationTests {
                         .content("{\"event\":\"payment.captured\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("INVALID_WEBHOOK_SIGNATURE"));
+
+        // Invalid UUID / SQLi-like path parameter -> 400 without leaking SQL or stack trace
+        mockMvc.perform(get("/api/v1/payments/1' OR '1'='1")
+                        .header("Authorization", staffToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(not(containsString("SQLException"))))
+                .andExpect(content().string(not(containsString("org.springframework"))));
+    }
+
+    @Test
+    void regressionSecHigh01And02CrossBranchRefundHistoryAndCrossTenantWebhookMetricsBlocked() throws Exception {
+        UUID tenantA = UUID.randomUUID();
+        UUID tenantB = UUID.randomUUID();
+        UUID branchA1 = UUID.randomUUID();
+        UUID branchA2 = UUID.randomUUID();
+
+        RestaurantBill billA1 = new RestaurantBill(tenantA, branchA1, null, "B-ISO-" + UUID.randomUUID().toString().substring(0, 6), "T-3", "INR");
+        billA1.setSubtotal(new BigDecimal("250.00"));
+        billA1.setGrandTotal(new BigDecimal("250.00"));
+        billA1.setPaidAmount(new BigDecimal("250.00"));
+        billA1.setOutstandingBalance(BigDecimal.ZERO);
+        billA1.setStatus(BillStatus.PAID);
+        billA1 = billRepository.save(billA1);
+
+        RestaurantPayment payA1 = new RestaurantPayment(
+                tenantA, branchA1, billA1, "PAY-ISO-" + UUID.randomUUID().toString().substring(0, 6),
+                PaymentMethod.CASH, new BigDecimal("250.00"), "INR", PaymentProviderType.CASH_REGISTER);
+        payA1.setPaidAmount(new BigDecimal("250.00"));
+        payA1.setPaymentStatus(PaymentStatus.SUCCEEDED);
+        payA1 = paymentRepository.save(payA1);
+
+        PaymentWebhookEvent whA1 = new PaymentWebhookEvent(
+                "RAZORPAY", "evt_iso_" + UUID.randomUUID(), "payment.captured", "hash123", "{\"event\":\"payment.captured\"}");
+        whA1.setPaymentReference(payA1.getPaymentReference());
+        whA1.setStatus("PROCESSED");
+        webhookEventRepository.save(whA1);
+
+        // SEC-HIGH-01: Branch A2 staff MUST receive 403 CROSS_BRANCH_ACCESS on Branch A1 payment's refund history
+        String branchA2Staff = staffJwt(tenantA, branchA2, "CASHIER", List.of("PAYMENT_VIEW"));
+        mockMvc.perform(get("/api/v1/payments/refunds/payment/" + payA1.getId()).header("Authorization", branchA2Staff))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("CROSS_BRANCH_ACCESS"));
+
+        // Tenant B admin MUST receive 404 on Tenant A payment's refund history
+        String tenantBAdmin = staffJwt(tenantB, null, "HOTEL_ADMIN", List.of("PAYMENT_VIEW", "REPORT_FINANCIAL_VIEW"));
+        mockMvc.perform(get("/api/v1/payments/refunds/payment/" + payA1.getId()).header("Authorization", tenantBAdmin))
+                .andExpect(status().isNotFound());
+
+        // Branch A1 staff CAN read own branch payment's refund history (200 OK)
+        String branchA1Staff = staffJwt(tenantA, branchA1, "CASHIER", List.of("PAYMENT_VIEW"));
+        mockMvc.perform(get("/api/v1/payments/refunds/payment/" + payA1.getId()).header("Authorization", branchA1Staff))
+                .andExpect(status().isOk());
+
+        // SEC-HIGH-02: Tenant B MUST see 0 webhook events from Tenant A (no cross-tenant leakage)
+        mockMvc.perform(get("/api/v1/payments/metrics/webhooks").header("Authorization", tenantBAdmin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalReceived").value(0));
+
+        // Tenant A sees its own 1 webhook event
+        String tenantAAdmin = staffJwt(tenantA, null, "HOTEL_ADMIN", List.of("PAYMENT_VIEW", "REPORT_FINANCIAL_VIEW"));
+        mockMvc.perform(get("/api/v1/payments/metrics/webhooks").header("Authorization", tenantAAdmin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalReceived").value(1));
     }
 }

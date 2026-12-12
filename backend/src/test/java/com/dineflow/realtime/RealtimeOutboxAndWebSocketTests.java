@@ -111,6 +111,17 @@ class RealtimeOutboxAndWebSocketTests {
         // 6. Cashier CAN subscribe to payments in own branch
         DineFlowPrincipal cashier = new DineFlowPrincipal(UUID.randomUUID(), tenantA, branch1, "CASHIER", List.of("PAYMENT_VIEW"), "STAFF");
         authInterceptor.authorizeSubscription(subscribeAccessor(cashier, "/topic/tenant/" + tenantA + "/branch/" + branch1 + "/payments"));
+
+        // 7. Non-platform hotel staff CANNOT subscribe to platform-level or unknown topics
+        assertThrows(AccessDeniedException.class, () ->
+                authInterceptor.authorizeSubscription(subscribeAccessor(cashier, "/topic/platform/alerts")));
+
+        // 8. Client STOMP SEND frames are unconditionally rejected on server-pushed channels
+        StompHeaderAccessor sendAccessor = StompHeaderAccessor.create(StompCommand.SEND);
+        sendAccessor.setUser(new UsernamePasswordAuthenticationToken(cashier, null, cashier.getAuthorities()));
+        sendAccessor.setDestination("/topic/tenant/" + tenantA + "/branch/" + branch1 + "/payments");
+        assertThrows(AccessDeniedException.class, () ->
+                authInterceptor.preSend(MessageBuilder.createMessage(new byte[0], sendAccessor.getMessageHeaders()), null));
     }
 
     @Test
@@ -146,10 +157,13 @@ class RealtimeOutboxAndWebSocketTests {
         UUID branchId = UUID.randomUUID();
         RealtimeEvent event = RealtimeEvent.of("PAYMENT_SETTLED", tenantId, branchId, "payments", UUID.randomUUID(), Map.of("status", "SUCCEEDED"));
 
-        RealtimeOutboxEvent saved = outboxRepository.save(new RealtimeOutboxEvent(
+        RealtimeOutboxEvent unsaved = new RealtimeOutboxEvent(
                 event,
                 "{\"eventId\":\"" + event.eventId() + "\",\"eventType\":\"PAYMENT_SETTLED\",\"eventVersion\":\"1.0\",\"tenantId\":\"" + tenantId + "\",\"branchId\":\"" + branchId + "\",\"channel\":\"payments\",\"payload\":{\"status\":\"SUCCEEDED\"}}"
-        ));
+        );
+        // Prevent the background @Scheduled OutboxRelayService bean from racing with this isolated failing-distributor test
+        unsaved.setNextRetryAt(java.time.Instant.now().plusSeconds(3600));
+        RealtimeOutboxEvent saved = outboxRepository.save(unsaved);
 
         RealtimeEventDistributor failingDistributor = mock(RealtimeEventDistributor.class);
         doThrow(new RuntimeException("Simulated WebSocket broker disconnect"))
@@ -198,7 +212,7 @@ class RealtimeOutboxAndWebSocketTests {
     }
 
     @Test
-    void connectionTrackerEnforcesPerUserConnectionLimit() {
+    void connectionTrackerEnforcesPerUserConnectionLimitAndCleansUpOnDisconnect() {
         UUID userId = UUID.randomUUID();
         for (int i = 0; i < WebSocketConnectionTracker.MAX_CONNECTIONS_PER_PRINCIPAL; i++) {
             connectionTracker.registerConnection(userId, "sess-" + userId + "-" + i);
@@ -206,6 +220,19 @@ class RealtimeOutboxAndWebSocketTests {
         assertEquals(WebSocketConnectionTracker.MAX_CONNECTIONS_PER_PRINCIPAL, connectionTracker.activeConnectionCount(userId));
         assertThrows(AccessDeniedException.class, () ->
                 connectionTracker.registerConnection(userId, "sess-overflow-" + userId));
+
+        // Simulate disconnect of one session -> slot is released for reconnection
+        org.springframework.web.socket.messaging.SessionDisconnectEvent disconnectEvent =
+                new org.springframework.web.socket.messaging.SessionDisconnectEvent(
+                        this,
+                        MessageBuilder.createMessage(new byte[0], StompHeaderAccessor.create(StompCommand.DISCONNECT).getMessageHeaders()),
+                        "sess-" + userId + "-0",
+                        org.springframework.web.socket.CloseStatus.NORMAL
+                );
+        connectionTracker.onDisconnect(disconnectEvent);
+        assertEquals(WebSocketConnectionTracker.MAX_CONNECTIONS_PER_PRINCIPAL - 1, connectionTracker.activeConnectionCount(userId));
+        connectionTracker.registerConnection(userId, "sess-reconnected-" + userId);
+        assertEquals(WebSocketConnectionTracker.MAX_CONNECTIONS_PER_PRINCIPAL, connectionTracker.activeConnectionCount(userId));
     }
 
     private StompHeaderAccessor subscribeAccessor(DineFlowPrincipal principal, String destination) {

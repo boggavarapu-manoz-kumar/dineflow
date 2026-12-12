@@ -775,7 +775,14 @@ public class PaymentProcessingService {
         return outcome.response();
     }
 
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    /**
+     * Processes an incoming provider webhook safely:
+     * 1. Validates provider type and HMAC-SHA256 signature strictly OUTSIDE any DB transaction
+     *    so forged/invalid webhook floods never acquire HikariCP connections.
+     * 2. Executes idempotent deduplication, row-locked payment/bill settlement, and audit persistence
+     *    inside a short transaction, treating concurrent duplicate (provider, eventId) unique-key
+     *    races as idempotent no-ops rather than HTTP 500 errors.
+     */
     public void processProviderWebhook(String providerName, String rawPayload, Map<String, String> headers) {
         PaymentProviderType providerType;
         try {
@@ -789,6 +796,7 @@ public class PaymentProcessingService {
             throw new BusinessException("Provider gateway not configured: " + providerName, HttpStatus.BAD_REQUEST, "GATEWAY_NOT_CONFIGURED");
         }
 
+        // Signature verification runs strictly OUTSIDE any DB transaction
         PaymentGatewayProvider.GatewayWebhookResult whResult = gateway.verifyWebhookEvent(rawPayload, headers);
         if (!whResult.isVerified()) {
             throw new BusinessException("Webhook signature verification failed: " + whResult.errorMessage(),
@@ -803,6 +811,20 @@ public class PaymentProcessingService {
                 .orElse("evt_" + whResult.providerTransactionId());
         String payloadHash = hashSha256(rawPayload);
 
+        try {
+            transactionTemplate.executeWithoutResult(txStatus ->
+                    applyVerifiedWebhookInTransaction(providerType, eventId, payloadHash, rawPayload, whResult));
+        } catch (DataIntegrityViolationException dive) {
+            // Concurrent duplicate delivery raced past existsByProviderNameAndProviderEventId into DB unique constraint
+            log.info("Concurrent duplicate webhook event ignored idempotently: {}/{}", providerType.name(), eventId);
+        }
+    }
+
+    private void applyVerifiedWebhookInTransaction(PaymentProviderType providerType,
+                                                   String eventId,
+                                                   String payloadHash,
+                                                   String rawPayload,
+                                                   PaymentGatewayProvider.GatewayWebhookResult whResult) {
         if (webhookEventRepository.existsByProviderNameAndProviderEventId(providerType.name(), eventId)) {
             log.info("Duplicate webhook event ignored: {}/{}", providerType.name(), eventId);
             return;
@@ -966,7 +988,7 @@ public class PaymentProcessingService {
             webhookEvent.setErrorMessage(e.getMessage());
             webhookEvent.incrementRetryCount();
         } finally {
-            webhookEventRepository.save(webhookEvent);
+            webhookEventRepository.saveAndFlush(webhookEvent);
         }
     }
 
@@ -1238,7 +1260,21 @@ public class PaymentProcessingService {
 
     @Transactional(readOnly = true)
     public WebhookProcessingMetrics getWebhookMetrics(UUID tenantId) {
-        List<PaymentWebhookEvent> events = webhookEventRepository.findAll();
+        List<PaymentWebhookEvent> allEvents = webhookEventRepository.findAll();
+        List<PaymentWebhookEvent> events;
+        if (tenantId != null) {
+            java.util.Set<String> tenantPaymentRefs = paymentRepository
+                    .findAllByTenantIdOrderByCreatedAtDesc(tenantId)
+                    .stream()
+                    .map(RestaurantPayment::getPaymentReference)
+                    .collect(Collectors.toSet());
+            events = allEvents.stream()
+                    .filter(e -> e.getPaymentReference() != null && tenantPaymentRefs.contains(e.getPaymentReference()))
+                    .toList();
+        } else {
+            events = allEvents;
+        }
+
         long received = events.size();
         long processed = events.stream().filter(e -> "PROCESSED".equals(e.getStatus())).count();
         long ignored = events.stream().filter(e -> "IGNORED".equals(e.getStatus())).count();

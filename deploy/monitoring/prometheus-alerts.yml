@@ -118,3 +118,35 @@ groups:
         annotations:
           summary: "HTTP P95 latency exceeded 1.0s over 5m (provisional)"
           description: "Inspect slow DB queries, Redis latency, and JVM GC pauses."
+
+      - alert: DineFlowDatabaseAcquisitionTimeouts
+        expr: increase(hikaricp_connections_timeout_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          team: sre
+        annotations:
+          summary: "PostgreSQL connection acquisition timeouts detected"
+          description: "HikariCP failed to obtain a DB connection within 15s; check PostgreSQL reachability and lock contention."
+          runbook: "docs/infrastructure/DINEFLOW_OBSERVABILITY_AND_INCIDENT_RUNBOOK.md#1-database-outage"
+
+      - alert: DineFlowWebSocketDisconnectStorm
+        expr: rate(dineflow_realtime_ws_connections_total{event="disconnect"}[5m]) > 5
+        for: 3m
+        labels:
+          severity: medium
+          team: sre
+        annotations:
+          summary: "Elevated WebSocket disconnect rate (provisional)"
+          description: "Check Nginx /ws proxy timeouts, pod restarts, and Redis Pub/Sub health."
+          runbook: "docs/infrastructure/DINEFLOW_OBSERVABILITY_AND_INCIDENT_RUNBOOK.md#4-websocket-outage"
+
+      - alert: DineFlowJvmHeapExhaustion
+        expr: (sum(jvm_memory_used_bytes{area="heap"}) / clamp_min(sum(jvm_memory_max_bytes{area="heap"}), 1)) > 0.85
+        for: 5m
+        labels:
+          severity: high
+          team: sre
+        annotations:
+          summary: "JVM heap utilization > 85% for 5m (provisional)"
+          description: "Check GC pause duration, memory limits, and traffic spikes before OOMKill."

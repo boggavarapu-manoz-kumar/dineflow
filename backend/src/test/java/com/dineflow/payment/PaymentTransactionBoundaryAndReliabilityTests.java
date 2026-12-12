@@ -10,10 +10,15 @@ import com.dineflow.payment.domain.PaymentMethod;
 import com.dineflow.payment.domain.PaymentProviderType;
 import com.dineflow.payment.domain.PaymentStateMachine;
 import com.dineflow.payment.domain.PaymentStatus;
+import com.dineflow.payment.domain.RefundMethod;
+import com.dineflow.payment.domain.RefundStatus;
 import com.dineflow.payment.domain.RestaurantPayment;
+import com.dineflow.payment.domain.RestaurantRefund;
 import com.dineflow.payment.dto.InitiatePaymentRequest;
 import com.dineflow.payment.dto.PaymentResponse;
 import com.dineflow.payment.dto.ReconciliationReport;
+import com.dineflow.payment.dto.RefundResponse;
+import com.dineflow.payment.dto.RequestRefundRequest;
 import com.dineflow.payment.dto.VerifyPaymentRequest;
 import com.dineflow.payment.provider.PaymentGatewayProvider;
 import com.dineflow.payment.provider.RazorpayPaymentGatewayProvider;
@@ -21,8 +26,10 @@ import com.dineflow.payment.repository.PaymentAttemptRepository;
 import com.dineflow.payment.repository.PaymentReconciliationLogRepository;
 import com.dineflow.payment.repository.PaymentWebhookEventRepository;
 import com.dineflow.payment.repository.RestaurantPaymentRepository;
+import com.dineflow.payment.repository.RestaurantRefundRepository;
 import com.dineflow.payment.service.PaymentProcessingService;
 import com.dineflow.payment.service.PaymentReferenceGenerator;
+import com.dineflow.payment.service.RefundManagementService;
 import com.dineflow.security.DineFlowPrincipal;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -88,6 +95,12 @@ class PaymentTransactionBoundaryAndReliabilityTests {
 
     @Autowired
     private ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    private RestaurantRefundRepository refundRepository;
+
+    @Autowired
+    private RefundManagementService refundManagementService;
 
     private HttpServer mockRazorpayServer;
     private UUID tenantId;
@@ -519,5 +532,136 @@ class PaymentTransactionBoundaryAndReliabilityTests {
                         new InitiatePaymentRequest(bill.getId(), PaymentMethod.ONLINE_PAYMENT, PaymentProviderType.MOCK,
                                 new BigDecimal("220.00"), null, null)));
         assertEquals(HttpStatus.FORBIDDEN, branchEx.getStatus());
+    }
+
+    @Test
+    void webhookSignatureVerificationRunsOutsideDbTxAndConcurrentDuplicatesAreIdempotent() throws Exception {
+        RestaurantBill bill = createBill(new BigDecimal("400.00"));
+        PaymentResponse initiated = paymentService.initiatePayment(
+                staffPrincipal,
+                new InitiatePaymentRequest(bill.getId(), PaymentMethod.ONLINE_PAYMENT, PaymentProviderType.MOCK,
+                        new BigDecimal("400.00"), "Webhook concurrency", null)
+        );
+
+        AtomicBoolean txActiveDuringSigVerify = new AtomicBoolean(true);
+        String eventId = "evt_concurrent_" + UUID.randomUUID();
+        String providerOrderId = initiated.providerOrderId();
+        String rawPayload = "{\"event\":\"payment.captured\",\"order_id\":\"" + providerOrderId + "\"}";
+
+        PaymentGatewayProvider webhookSpyProvider = new PaymentGatewayProvider() {
+            @Override public PaymentProviderType getProviderType() { return PaymentProviderType.MOCK; }
+            @Override public GatewayOrderResult createPaymentOrder(RestaurantBill b, RestaurantPayment p, PaymentAttempt a, String cb) {
+                throw new UnsupportedOperationException();
+            }
+            @Override public GatewayVerificationResult verifyPayment(String o, String t, String s) {
+                throw new UnsupportedOperationException();
+            }
+            @Override public GatewayVerificationResult verifyWebhook(String raw, Map<String, String> headers) {
+                throw new UnsupportedOperationException();
+            }
+            @Override public GatewayWebhookResult verifyWebhookEvent(String raw, Map<String, String> headers) {
+                txActiveDuringSigVerify.set(TransactionSynchronizationManager.isActualTransactionActive());
+                if (!"VALID_SIG".equals(headers.get("x-signature"))) {
+                    return new GatewayWebhookResult(false, null, null, null, null, null, "INVALID_SIGNATURE", "Bad sig");
+                }
+                return new GatewayWebhookResult(true, "payment.captured", providerOrderId, "pay_wh_conc_1",
+                        new BigDecimal("400.00"), "INR", null, null, initiated.paymentReference());
+            }
+            @Override public GatewayRefundResult processRefund(RestaurantPayment p, BigDecimal a, String r) {
+                throw new UnsupportedOperationException();
+            }
+        };
+
+        PaymentProcessingService isolated = buildServiceWithCustomProvider(webhookSpyProvider);
+
+        // 1. Invalid signature must reject cleanly OUTSIDE any DB transaction
+        BusinessException badSigEx = assertThrows(BusinessException.class, () ->
+                isolated.processProviderWebhook("MOCK", rawPayload, Map.of("x-signature", "FORGED", "x-razorpay-event-id", eventId)));
+        assertEquals("INVALID_WEBHOOK_SIGNATURE", badSigEx.getErrorCode());
+        assertFalse(txActiveDuringSigVerify.get(), "Webhook HMAC verification MUST NOT hold a DB transaction");
+
+        // 2. Two concurrent identical webhook deliveries must both succeed idempotently (zero 500s, single settlement)
+        Map<String, String> validHeaders = Map.of("x-signature", "VALID_SIG", "x-razorpay-event-id", eventId);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> f1 = pool.submit(() -> isolated.processProviderWebhook("MOCK", rawPayload, validHeaders));
+            Future<?> f2 = pool.submit(() -> isolated.processProviderWebhook("MOCK", rawPayload, validHeaders));
+            f1.get();
+            f2.get();
+        } finally {
+            pool.shutdownNow();
+        }
+
+        RestaurantBill settled = billRepository.findByIdAndTenantId(bill.getId(), tenantId).orElseThrow();
+        assertEquals(BillStatus.PAID, settled.getStatus());
+        assertEquals(0, new BigDecimal("400.00").compareTo(settled.getPaidAmount()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(settled.getOutstandingBalance()));
+    }
+
+    @Test
+    void refundExecutionRunsOutsideDbTxHandlesUnexpectedErrorAndBlocksConcurrentDoubleRefund() throws Exception {
+        DineFlowPrincipal ownerPrincipal = new DineFlowPrincipal(
+                UUID.randomUUID(), tenantId, branchId, "HOTEL_OWNER",
+                List.of("PAYMENT_PROCESS", "REFUND_REQUEST", "REFUND_APPROVE"), "STAFF"
+        );
+        RestaurantBill bill = createBill(new BigDecimal("500.00"));
+        PaymentResponse paid = paymentService.initiatePayment(
+                ownerPrincipal,
+                new InitiatePaymentRequest(bill.getId(), PaymentMethod.ONLINE_PAYMENT, PaymentProviderType.MOCK,
+                        new BigDecimal("500.00"), "Refund test", null)
+        );
+        paymentService.settlePayment(ownerPrincipal, paid.id(),
+                new VerifyPaymentRequest("pay_for_refund_1", paid.providerOrderId(), "VALID_SIG"));
+
+        // 1. Unexpected gateway exception in Phase B keeps refund in INITIATED (ambiguous) for reconciliation
+        AtomicBoolean txActiveDuringRefund = new AtomicBoolean(true);
+        PaymentGatewayProvider crashingRefundProvider = new PaymentGatewayProvider() {
+            @Override public PaymentProviderType getProviderType() { return PaymentProviderType.MOCK; }
+            @Override public GatewayOrderResult createPaymentOrder(RestaurantBill b, RestaurantPayment p, PaymentAttempt a, String cb) { throw new UnsupportedOperationException(); }
+            @Override public GatewayVerificationResult verifyPayment(String o, String t, String s) { throw new UnsupportedOperationException(); }
+            @Override public GatewayVerificationResult verifyWebhook(String r, Map<String, String> h) { throw new UnsupportedOperationException(); }
+            @Override public GatewayRefundResult processRefund(RestaurantPayment p, BigDecimal a, String r) {
+                txActiveDuringRefund.set(TransactionSynchronizationManager.isActualTransactionActive());
+                throw new RuntimeException("Unexpected socket reset");
+            }
+        };
+        RefundManagementService crashingRefundSvc = new RefundManagementService(
+                refundRepository, paymentRepository, billRepository, reconciliationLogRepository,
+                referenceGenerator, List.of(crashingRefundProvider), transactionTemplate, eventPublisher
+        );
+        RefundResponse ambiguousReq = refundManagementService.requestRefund(ownerPrincipal,
+                new RequestRefundRequest(paid.id(), new BigDecimal("100.00"), RefundMethod.ONLINE_GATEWAY, "Ambiguous test"));
+        BusinessException ambigEx = assertThrows(BusinessException.class, () ->
+                crashingRefundSvc.executeRefund(ownerPrincipal, ambiguousReq.id()));
+        assertEquals("GATEWAY_REFUND_AMBIGUOUS", ambigEx.getErrorCode());
+        assertFalse(txActiveDuringRefund.get(), "Phase B gateway refund call MUST NOT hold a DB transaction");
+
+        RestaurantRefund stuckInInitiated = refundRepository.findByIdAndTenantId(ambiguousReq.id(), tenantId).orElseThrow();
+        assertEquals(RefundStatus.INITIATED, stuckInInitiated.getRefundStatus());
+        assertNotNull(stuckInInitiated.getFailureMessage());
+
+        // 2. Concurrent double execution of the SAME approved refund allows exactly ONE execution
+        RefundResponse raceReq = refundManagementService.requestRefund(ownerPrincipal,
+                new RequestRefundRequest(paid.id(), new BigDecimal("150.00"), RefundMethod.ONLINE_GATEWAY, "Race test"));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Callable<Boolean> execTask = () -> {
+                try {
+                    refundManagementService.executeRefund(ownerPrincipal, raceReq.id());
+                    return true;
+                } catch (BusinessException ex) {
+                    if ("REFUND_NOT_APPROVED".equals(ex.getErrorCode())) {
+                        return false;
+                    }
+                    throw ex;
+                }
+            };
+            Future<Boolean> r1 = pool.submit(execTask);
+            Future<Boolean> r2 = pool.submit(execTask);
+            int succeededCalls = (r1.get() ? 1 : 0) + (r2.get() ? 1 : 0);
+            assertEquals(1, succeededCalls, "Exactly ONE concurrent executeRefund call may succeed");
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }

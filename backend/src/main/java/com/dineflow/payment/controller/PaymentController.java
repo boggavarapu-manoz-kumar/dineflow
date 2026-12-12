@@ -158,6 +158,16 @@ public class PaymentController {
         ));
     }
 
+    @GetMapping("/reconciliation/summary")
+    @PreAuthorize("hasAuthority('REPORT_FINANCIAL_VIEW') or hasAuthority('PAYMENT_VIEW')")
+    public ResponseEntity<ApiResponse<ReconciliationOperationsService.OperationalSummary>> getReconciliationSummary(
+            @AuthenticationPrincipal DineFlowPrincipal principal) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                reconciliationOperationsService.getOperationalSummary(principal.getTenantId()),
+                "Reconciliation operational summary retrieved"
+        ));
+    }
+
     @GetMapping("/reconciliation/locks")
     @PreAuthorize("hasAuthority('PLATFORM_MANAGE')")
     public ResponseEntity<ApiResponse<List<ReconciliationOperationsService.SchedulerLockStatus>>> getSchedulerLocks() {

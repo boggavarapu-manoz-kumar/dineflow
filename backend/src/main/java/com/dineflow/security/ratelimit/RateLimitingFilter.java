@@ -48,7 +48,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             return;
         }
 
-        RateLimitCategory category = resolveCategoryForPath(request.getRequestURI());
+        RateLimitCategory category = resolveCategoryForRequest(request.getMethod(), request.getRequestURI());
         if (category == null) {
             filterChain.doFilter(request, response);
             return;
@@ -73,11 +73,22 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     }
 
     public RateLimitCategory resolveCategoryForPath(String path) {
+        return resolveCategoryForRequest(null, path);
+    }
+
+    public RateLimitCategory resolveCategoryForRequest(String method, String path) {
         if (path == null) return null;
+        boolean isWriteMethod = method == null
+                || "POST".equalsIgnoreCase(method)
+                || "PUT".equalsIgnoreCase(method)
+                || "PATCH".equalsIgnoreCase(method)
+                || "DELETE".equalsIgnoreCase(method);
+
         if (path.startsWith("/api/v1/auth/login")
                 || path.startsWith("/api/v1/auth/refresh")
                 || path.startsWith("/api/v1/auth/password/")
-                || path.startsWith("/api/v1/auth/password-reset")) {
+                || path.startsWith("/api/v1/auth/password-reset")
+                || path.startsWith("/api/v1/public/onboarding/register")) {
             return RateLimitCategory.AUTH_LOGIN;
         }
         if (path.startsWith("/api/v1/customer-sessions")) {
@@ -85,6 +96,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         }
         if (path.startsWith("/api/v1/public/qr") || path.startsWith("/api/v1/tables/entry")) {
             return RateLimitCategory.QR_VALIDATION;
+        }
+        if (isWriteMethod && ("/api/v1/customer/orders".equals(path) || "/api/v1/orders".equals(path))) {
+            return RateLimitCategory.ORDER_SUBMISSION;
         }
         if (path.startsWith("/api/v1/payments/refunds") || path.startsWith("/api/v1/refunds")) {
             return RateLimitCategory.REFUND_REQUEST;
@@ -94,6 +108,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         }
         if (path.contains("/promotions/bills/") || path.contains("/promotions/validate")) {
             return RateLimitCategory.COUPON_REDEEM;
+        }
+        if (isWriteMethod && (path.startsWith("/api/v1/platform/") || path.startsWith("/api/v1/staff/"))) {
+            return RateLimitCategory.ADMIN_SENSITIVE;
         }
         if (path.startsWith("/api/v1/customer/menu")) {
             return RateLimitCategory.PUBLIC_MENU;

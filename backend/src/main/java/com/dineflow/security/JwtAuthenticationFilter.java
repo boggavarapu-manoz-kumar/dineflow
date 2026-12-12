@@ -1,11 +1,15 @@
 package com.dineflow.security;
 
 import com.dineflow.tenant.TenantContext;
+import com.dineflow.tenant.domain.Tenant;
+import com.dineflow.tenant.domain.TenantLifecycleStateMachine;
+import com.dineflow.tenant.repository.TenantRepository;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
@@ -21,9 +25,17 @@ import java.util.UUID;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenService jwtTokenService;
+    private final TenantRepository tenantRepository;
+
+    @Autowired
+    public JwtAuthenticationFilter(JwtTokenService jwtTokenService,
+                                   @Autowired(required = false) TenantRepository tenantRepository) {
+        this.jwtTokenService = jwtTokenService;
+        this.tenantRepository = tenantRepository;
+    }
 
     public JwtAuthenticationFilter(JwtTokenService jwtTokenService) {
-        this.jwtTokenService = jwtTokenService;
+        this(jwtTokenService, null);
     }
 
     @Override
@@ -58,6 +70,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 if (currentTenantOpt.isPresent() && tokenTenantId != null && !currentTenantOpt.get().equals(tokenTenantId)) {
                     response.sendError(HttpServletResponse.SC_FORBIDDEN, "Cross-tenant access forbidden");
                     return;
+                }
+
+                // Enforce tenant lifecycle: suspended or closed tenants cannot access protected operations
+                if (tokenTenantId != null && tenantRepository != null) {
+                    Optional<Tenant> tenantOpt = tenantRepository.findById(tokenTenantId);
+                    if (tenantOpt.isPresent() && TenantLifecycleStateMachine.isAccessBlocked(tenantOpt.get().getStatus())) {
+                        String code = "TENANT_" + tenantOpt.get().getStatus().toUpperCase();
+                        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                        response.setContentType("application/json");
+                        response.getWriter().write("{\"success\":false,\"errorCode\":\"" + code + "\",\"message\":\"Tenant access is " + tenantOpt.get().getStatus().toLowerCase() + ".\"}");
+                        return;
+                    }
                 }
 
                 // If TenantContext was not set by header, populate it and MDC from trusted token claim

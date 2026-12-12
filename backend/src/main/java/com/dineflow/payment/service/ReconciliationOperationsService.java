@@ -40,6 +40,15 @@ public class ReconciliationOperationsService {
             boolean currentlyLocked
     ) {}
 
+    public record OperationalSummary(
+            int totalRecentRuns,
+            int completedRuns,
+            int failedRuns,
+            Instant lastSuccessfulExecutionAt,
+            long averageDurationMs,
+            int activeLockCount
+    ) {}
+
     private final PaymentReconciliationLogRepository logRepository;
     private final JdbcTemplate jdbcTemplate;
 
@@ -70,6 +79,41 @@ public class ReconciliationOperationsService {
                         r.getDiscrepancyDetails()
                 ))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public OperationalSummary getOperationalSummary(UUID tenantId) {
+        List<JobExecutionView> recent = getRecentExecutions(tenantId);
+        int completed = 0;
+        int failed = 0;
+        Instant lastSuccess = null;
+        long totalDuration = 0L;
+        int durationCount = 0;
+
+        for (JobExecutionView view : recent) {
+            if ("COMPLETED".equalsIgnoreCase(view.executionStatus())) {
+                completed++;
+                if (lastSuccess == null && view.completedAt() != null) {
+                    lastSuccess = view.completedAt();
+                }
+            } else if ("FAILED".equalsIgnoreCase(view.executionStatus())) {
+                failed++;
+            }
+            if (view.durationMs() != null) {
+                totalDuration += view.durationMs();
+                durationCount++;
+            }
+        }
+
+        int activeLocks = 0;
+        try {
+            activeLocks = (int) getSchedulerLocks().stream().filter(SchedulerLockStatus::currentlyLocked).count();
+        } catch (Exception ignored) {
+            // Gracefully handle environments where shedlock table is not yet initialized
+        }
+
+        long avgDuration = durationCount > 0 ? totalDuration / durationCount : 0L;
+        return new OperationalSummary(recent.size(), completed, failed, lastSuccess, avgDuration, activeLocks);
     }
 
     @Transactional(readOnly = true)

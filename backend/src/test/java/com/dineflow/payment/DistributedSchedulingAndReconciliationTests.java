@@ -308,6 +308,59 @@ class DistributedSchedulingAndReconciliationTests {
         refundRepository.deleteById(updatedRefund.getId());
     }
 
+    @Test
+    void concurrentReconciliationRunsNeverDoubleSettleAndOperationalSummaryTracksMetrics() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID branchId = UUID.randomUUID();
+        RestaurantBill bill = new RestaurantBill(tenantId, branchId, null, "B-CONC-" + UUID.randomUUID().toString().substring(0, 6), "T-12", "INR");
+        bill.setSubtotal(new BigDecimal("320.00"));
+        bill.setGrandTotal(new BigDecimal("320.00"));
+        bill.setOutstandingBalance(new BigDecimal("320.00"));
+        bill.setStatus(BillStatus.ISSUED);
+        bill = billRepository.save(bill);
+
+        RestaurantPayment payment = new RestaurantPayment(
+                tenantId, branchId, bill, "PAY-CONC-" + UUID.randomUUID().toString().substring(0, 6),
+                PaymentMethod.ONLINE_PAYMENT, new BigDecimal("320.00"), "INR", PaymentProviderType.MOCK
+        );
+        payment.setPaymentStatus(PaymentStatus.PENDING_CONFIRMATION);
+        PaymentAttempt attempt = new PaymentAttempt(payment, tenantId, 1, "idem-conc-" + UUID.randomUUID(), "MOCK", new BigDecimal("320.00"), "INR");
+        attempt.setProviderOrderId("ord_conc_race_1");
+        attempt.setAmbiguousOutcome(true);
+        payment.addAttempt(attempt);
+        paymentRepository.save(payment);
+
+        PaymentGatewayProvider capturedProvider = new StubGatewayProvider(
+                new PaymentGatewayProvider.GatewayVerificationResult(true, "pay_conc_ok", new BigDecimal("320.00"), "INR", null, null, false),
+                null
+        );
+        PaymentProcessingService reconService = new PaymentProcessingService(
+                paymentRepository, attemptRepository, billRepository, webhookEventRepository,
+                reconciliationLogRepository, referenceGenerator, List.of(capturedProvider),
+                transactionTemplate, eventPublisher
+        );
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            var f1 = pool.submit(() -> reconService.reconcilePendingPayments(tenantId, "SCHEDULER"));
+            var f2 = pool.submit(() -> reconService.reconcilePendingPayments(tenantId, "MANUAL_STAFF:ops-2"));
+            int totalResolved = f1.get().resolvedCount() + f2.get().resolvedCount();
+            assertEquals(1, totalResolved, "Concurrent reconciliation must settle the payment exactly once");
+        } finally {
+            pool.shutdownNow();
+        }
+
+        RestaurantBill settled = billRepository.findByIdAndTenantId(bill.getId(), tenantId).orElseThrow();
+        assertEquals(BillStatus.PAID, settled.getStatus());
+        assertEquals(0, new BigDecimal("320.00").compareTo(settled.getPaidAmount()));
+
+        ReconciliationOperationsService.OperationalSummary summary = operationsService.getOperationalSummary(tenantId);
+        assertEquals(2, summary.totalRecentRuns());
+        assertEquals(2, summary.completedRuns());
+        assertEquals(0, summary.failedRuns());
+        assertNotNull(summary.lastSuccessfulExecutionAt());
+    }
+
     private record StubGatewayProvider(
             PaymentGatewayProvider.GatewayVerificationResult orderPollResult,
             PaymentGatewayProvider.GatewayRefundResult refundPollResult

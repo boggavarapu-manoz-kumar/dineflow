@@ -23,3 +23,18 @@ frontend/*.local
 # OS
 .DS_Store
 Thumbs.db
+
+# Environment & Secrets (NEVER commit real secrets or private keys)
+.env
+.env.*
+!.env.example
+!.env.*.example
+infrastructure/env/.env*
+!infrastructure/env/.env.*.example
+*.pem
+*.key
+*.p12
+*.jks
+*.dump
+*.sql.gz
+backups/

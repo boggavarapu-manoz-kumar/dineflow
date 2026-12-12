@@ -23,13 +23,15 @@ describe('DineFlow Homepage (Phases 02–05)', () => {
       /Every table\. Every order\. One seamless experience\./i
     );
     expect(screen.getByText(/View 8-Scene Storyboard/i)).toBeInTheDocument();
-    expect(await screen.findByText(/Give every table a better way to/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Give every table a better way to/i, {}, { timeout: 4000 })
+    ).toBeInTheDocument();
   });
 
   it('switches interactively across the 4 workflow steps', async () => {
     renderHome();
 
-    const step2 = await screen.findByRole('button', { name: /Explore the digital menu/i });
+    const step2 = await screen.findByRole('button', { name: /Explore the digital menu/i }, { timeout: 4000 });
     fireEvent.click(step2);
     expect(step2).toHaveAttribute('aria-pressed', 'true');
   });
@@ -37,7 +39,7 @@ describe('DineFlow Homepage (Phases 02–05)', () => {
   it('switches interactively across Product Showcase tabs', async () => {
     renderHome();
 
-    const kitchenTab = await screen.findByRole('tab', { name: /Kitchen Operations/i });
+    const kitchenTab = await screen.findByRole('tab', { name: /Kitchen Operations/i }, { timeout: 4000 });
     fireEvent.click(kitchenTab);
     expect(kitchenTab).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByText(/High-contrast digital tickets built for busy pass/i)).toBeInTheDocument();

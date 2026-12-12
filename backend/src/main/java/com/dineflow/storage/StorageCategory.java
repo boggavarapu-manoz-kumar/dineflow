@@ -2,6 +2,7 @@ package com.dineflow.storage;
 
 public enum StorageCategory {
     MENU_IMAGE("images"),
+    RESTAURANT_LOGO("images/logos"),
     INVOICE_PDF("documents/invoices"),
     BUSINESS_DOCUMENT("documents/general");
 
@@ -13,5 +14,9 @@ public enum StorageCategory {
 
     public String getKeyPrefix() {
         return keyPrefix;
+    }
+
+    public boolean isPublicImageCategory() {
+        return this == MENU_IMAGE || this == RESTAURANT_LOGO;
     }
 }
