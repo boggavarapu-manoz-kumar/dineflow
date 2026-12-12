@@ -76,6 +76,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/public/onboarding/**").permitAll()
                         .requestMatchers("/api/v1/customer-sessions", "/api/v1/customer-sessions/logout").permitAll()
                         .requestMatchers("/api/v1/public/images/**").permitAll()
+                        .requestMatchers("/api/v1/public/media/**").permitAll()
                         .requestMatchers("/api/v1/payments/webhook/**").permitAll()
                         // All remaining endpoints require authenticated principal
                         .anyRequest().authenticated()
