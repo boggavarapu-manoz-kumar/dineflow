@@ -12,11 +12,9 @@ import {
 } from 'lucide-react';
 import { cn } from '@/design-system/cn';
 import { HERO_STORYBOARD_SCENES } from '@/data/homepageContent';
+import { API_BASE_URL } from '@/lib/api/client';
 
 export interface HeroDemoVideoProps {
-  mp4Src?: string;
-  mobileMp4Src?: string;
-  webmSrc?: string;
   captionsSrc?: string;
   posterSrc?: string;
   posterWebpSrc?: string;
@@ -25,10 +23,14 @@ export interface HeroDemoVideoProps {
   className?: string;
 }
 
+function formatTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '00:00';
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export const HeroDemoVideo: React.FC<HeroDemoVideoProps> = ({
-  mp4Src = '/media/dineflow-hero-demo.mp4',
-  mobileMp4Src = '/media/dineflow-hero-demo-mobile.mp4',
-  webmSrc = '/media/dineflow-hero-demo.webm',
   captionsSrc = '/media/dineflow-hero-demo.vtt',
   posterSrc = '/media/hero-poster.jpg',
   posterWebpSrc = '/media/hero-poster.webp',
@@ -40,36 +42,57 @@ export const HeroDemoVideo: React.FC<HeroDemoVideoProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null);
 
   // Never eagerly fetch video bytes before visitor clicks Play
+  const [streamUrl, setStreamUrl] = useState<string | null>(null);
   const [videoActivated, setVideoActivated] = useState(false);
   const [videoReady, setVideoReady] = useState(false);
   const [videoMissing, setVideoMissing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [isMuted, setIsMuted] = useState(true);
-  const [volume, setVolume] = useState(0.8);
+  const [isMuted, setIsMuted] = useState(false);
+  const [volume, setVolume] = useState(0.85);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
   const [progress, setProgress] = useState(0);
   const [showStoryboard, setShowStoryboard] = useState(false);
   const [activeScene, setActiveScene] = useState(0);
-  const [captionsOn, setCaptionsOn] = useState(true);
-  const [isMobileViewport, setIsMobileViewport] = useState(false);
+  const [captionsOn, setCaptionsOn] = useState(false);
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(max-width: 767px)');
-    setIsMobileViewport(mq.matches);
-    const handler = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
-    mq.addEventListener?.('change', handler);
-    return () => mq.removeEventListener?.('change', handler);
-  }, []);
+  const requestSignedStreamAndPlay = async () => {
+    setIsLoading(true);
+    setVideoMissing(false);
+    setShowStoryboard(false);
+    try {
+      const apiOrigin = API_BASE_URL.replace(/\/api\/v1$/, '');
+      const res = await fetch(`${API_BASE_URL}/public/media/demo-token`, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        throw new Error(`Stream token HTTP ${res.status}`);
+      }
+      const payload = await res.json();
+      const rawUrl: string | undefined = payload?.data?.streamUrl;
+      if (!rawUrl) {
+        throw new Error('Missing stream URL');
+      }
+      const resolvedUrl = rawUrl.startsWith('http') ? rawUrl : `${apiOrigin}${rawUrl}`;
+      setStreamUrl(resolvedUrl);
+      setVideoActivated(true);
+    } catch {
+      setVideoMissing(true);
+      setIsLoading(false);
+      setShowStoryboard(true);
+    }
+  };
 
   const togglePlay = async () => {
     if (videoMissing) {
-      setShowStoryboard((prev) => !prev);
+      await requestSignedStreamAndPlay();
       return;
     }
-    if (!videoActivated) {
-      setVideoActivated(true);
-      setIsLoading(true);
+    if (!videoActivated || !streamUrl) {
+      await requestSignedStreamAndPlay();
       return;
     }
     const video = videoRef.current;
@@ -92,9 +115,11 @@ export const HeroDemoVideo: React.FC<HeroDemoVideoProps> = ({
   };
 
   useEffect(() => {
-    if (!videoActivated || videoMissing) return;
+    if (!videoActivated || !streamUrl || videoMissing) return;
     const video = videoRef.current;
     if (!video) return;
+    video.volume = volume;
+    video.muted = isMuted;
     video
       .play()
       .then(() => {
@@ -102,11 +127,22 @@ export const HeroDemoVideo: React.FC<HeroDemoVideoProps> = ({
         setIsLoading(false);
       })
       .catch(() => {
-        setVideoMissing(true);
-        setIsLoading(false);
-        setShowStoryboard(true);
+        // Fallback: if browser autoplay policy blocks unmuted playback, retry muted
+        video.muted = true;
+        setIsMuted(true);
+        video
+          .play()
+          .then(() => {
+            setIsPlaying(true);
+            setIsLoading(false);
+          })
+          .catch(() => {
+            setVideoMissing(true);
+            setIsLoading(false);
+            setShowStoryboard(true);
+          });
       });
-  }, [videoActivated, videoMissing]);
+  }, [videoActivated, streamUrl, videoMissing]);
 
   const toggleMute = () => {
     const video = videoRef.current;
@@ -115,8 +151,8 @@ export const HeroDemoVideo: React.FC<HeroDemoVideoProps> = ({
     video.muted = nextMuted;
     setIsMuted(nextMuted);
     if (!nextMuted && video.volume === 0) {
-      video.volume = 0.8;
-      setVolume(0.8);
+      video.volume = 0.85;
+      setVolume(0.85);
     }
   };
 
@@ -130,6 +166,16 @@ export const HeroDemoVideo: React.FC<HeroDemoVideoProps> = ({
     setIsMuted(next === 0);
   };
 
+  const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const pct = Number(e.target.value);
+    const video = videoRef.current;
+    if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+    const targetTime = (pct / 100) * video.duration;
+    video.currentTime = targetTime;
+    setCurrentTime(targetTime);
+    setProgress(pct);
+  };
+
   const handleFullscreen = () => {
     const el = containerRef.current;
     if (!el) return;
@@ -140,13 +186,19 @@ export const HeroDemoVideo: React.FC<HeroDemoVideoProps> = ({
     }
   };
 
+  const blockDownloadContext = (e: React.SyntheticEvent) => {
+    e.preventDefault();
+  };
+
   const currentScene = HERO_STORYBOARD_SCENES[activeScene];
 
   return (
     <div id="product-film" className={cn('w-full', className)}>
       <div
         ref={containerRef}
-        className="relative w-full aspect-video overflow-hidden rounded-[var(--df-radius-lg)] bg-[var(--df-bg-near-black)] border border-[var(--df-border-subtle)] shadow-[var(--df-shadow-lg)]"
+        onContextMenu={blockDownloadContext}
+        onDragStart={blockDownloadContext}
+        className="relative w-full aspect-video overflow-hidden rounded-[var(--df-radius-lg)] bg-[var(--df-bg-near-black)] border border-[var(--df-border-subtle)] shadow-[var(--df-shadow-lg)] select-none"
       >
         {/* Crisp WebP Poster rendered immediately (LCP candidate, zero video preload) */}
         {(!videoActivated || videoMissing) && (
@@ -160,100 +212,128 @@ export const HeroDemoVideo: React.FC<HeroDemoVideoProps> = ({
               height={720}
               fetchPriority="high"
               decoding="async"
+              draggable={false}
               className="h-full w-full object-cover"
             />
           </picture>
         )}
 
-        {/* HTML5 Video mounted strictly on user interaction (preload="none") */}
-        {videoActivated && !videoMissing && (
-          <video
-            ref={videoRef}
-            className="h-full w-full object-cover"
-            poster={posterWebpSrc}
-            muted={isMuted}
-            playsInline
-            preload="none"
-            aria-label={title}
-            onCanPlay={() => {
-              setVideoReady(true);
-              setIsLoading(false);
-            }}
-            onWaiting={() => setIsLoading(true)}
-            onPlaying={() => {
-              setIsLoading(false);
-              setIsPlaying(true);
-            }}
-            onPause={() => setIsPlaying(false)}
-            onTimeUpdate={(e) => {
-              const v = e.currentTarget;
-              if (v.duration > 0) setProgress((v.currentTime / v.duration) * 100);
-            }}
-            onError={() => {
-              setVideoMissing(true);
-              setIsLoading(false);
-              setShowStoryboard(true);
-            }}
-          >
-            <source src={webmSrc} type="video/webm" />
-            <source src={isMobileViewport ? mobileMp4Src : mp4Src} type="video/mp4" />
-            <track
-              kind="captions"
-              src={captionsSrc}
-              srcLang="en"
-              label="English"
-              default={captionsOn}
+        {/* Protected 1080p Byte-Range Stream mounted strictly on user interaction */}
+        {videoActivated && streamUrl && !videoMissing && (
+          <>
+            <video
+              ref={videoRef}
+              src={streamUrl}
+              className="h-full w-full object-contain bg-black"
+              poster={posterWebpSrc}
+              muted={isMuted}
+              playsInline
+              preload="metadata"
+              controls={false}
+              controlsList="nodownload noplaybackrate noremoteplayback"
+              disablePictureInPicture
+              disableRemotePlayback
+              onContextMenu={blockDownloadContext}
+              onDragStart={blockDownloadContext}
+              aria-label={title}
+              onLoadedMetadata={(e) => {
+                setDuration(e.currentTarget.duration || 0);
+              }}
+              onCanPlay={() => {
+                setVideoReady(true);
+                setIsLoading(false);
+              }}
+              onWaiting={() => setIsLoading(true)}
+              onPlaying={() => {
+                setIsLoading(false);
+                setIsPlaying(true);
+              }}
+              onPause={() => setIsPlaying(false)}
+              onEnded={() => {
+                setIsPlaying(false);
+                setProgress(100);
+              }}
+              onTimeUpdate={(e) => {
+                const v = e.currentTarget;
+                setCurrentTime(v.currentTime);
+                if (v.duration > 0) {
+                  setDuration(v.duration);
+                  setProgress((v.currentTime / v.duration) * 100);
+                }
+              }}
+              onError={() => {
+                setVideoMissing(true);
+                setIsLoading(false);
+                setShowStoryboard(true);
+              }}
+            >
+              <track
+                kind="captions"
+                src={captionsSrc}
+                srcLang="en"
+                label="English"
+                default={captionsOn}
+              />
+            </video>
+
+            {/* Protective click-to-play/pause surface blocking right-click media menu */}
+            <div
+              onClick={togglePlay}
+              onContextMenu={blockDownloadContext}
+              onDragStart={blockDownloadContext}
+              className="absolute inset-0 z-10 cursor-pointer"
+              aria-hidden="true"
             />
-          </video>
+          </>
         )}
 
         {/* Editorial scrim for legible controls */}
         <div
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#100F0E]/85 via-[#100F0E]/15 to-transparent"
+          className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#100F0E]/85 via-transparent to-transparent"
           aria-hidden="true"
         />
 
         {isLoading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#100F0E]/30">
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[#100F0E]/35">
             <Loader2 className="h-8 w-8 text-[var(--df-ink-on-dark)] animate-spin" aria-label="Loading video" />
           </div>
         )}
 
         {/* Center Play Trigger */}
-        {!isPlaying && !showStoryboard && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center p-4 sm:p-6 text-center">
+        {!isPlaying && !showStoryboard && !isLoading && (
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center p-4 sm:p-6 text-center pointer-events-none">
             <button
               type="button"
               onClick={togglePlay}
-              aria-label={videoMissing ? 'Preview 8-scene product walkthrough storyboard' : `Play ${title}`}
-              className="group inline-flex items-center gap-3 rounded-[var(--df-radius-pill)] bg-[var(--df-bg-ivory)]/96 pl-2.5 pr-5 sm:pl-3 sm:pr-6 py-2.5 sm:py-3 text-[var(--df-ink-primary)] shadow-[var(--df-shadow-md)] transition-transform duration-[var(--df-duration-fast)] hover:scale-[1.03] cursor-pointer"
+              aria-label={`Play ${title}`}
+              className="pointer-events-auto group inline-flex items-center gap-3 rounded-[var(--df-radius-pill)] bg-[var(--df-bg-ivory)]/96 pl-2.5 pr-5 sm:pl-3 sm:pr-6 py-2.5 sm:py-3 text-[var(--df-ink-primary)] shadow-[var(--df-shadow-md)] transition-transform duration-[var(--df-duration-fast)] hover:scale-[1.03] cursor-pointer"
             >
               <span className="h-11 w-11 rounded-full bg-[var(--df-accent)] text-[var(--df-accent-ink)] flex items-center justify-center transition-colors group-hover:bg-[var(--df-accent-hover)] shrink-0">
                 <Play className="h-4 w-4 fill-current ml-0.5" />
               </span>
               <span className="text-left">
                 <span className="block df-type-button text-[var(--df-ink-primary)]">
-                  {videoMissing ? 'Preview 8-Scene Storyboard' : 'Play Product Film'}
+                  {videoActivated ? 'Resume Product Film' : 'Play Product Film'}
                 </span>
                 <span className="block text-[11px] text-[var(--df-ink-muted)] mt-0.5 font-mono">
-                  {videoMissing ? '00:55 Production Plan · Video Pending' : '00:55 · DineFlow Demo'}
+                  1080p HD Stream · DineFlow Official Walkthrough
                 </span>
               </span>
             </button>
           </div>
         )}
 
-        {/* 8-Scene Storyboard Overlay */}
-        {videoMissing && showStoryboard && (
+        {/* 8-Scene Storyboard Overlay (Fallback / Manual Preview) */}
+        {showStoryboard && (
           <div
             role="region"
             aria-label="DineFlow 8-scene product film storyboard"
-            className="absolute inset-0 bg-[#100F0E]/94 backdrop-blur-sm p-4 sm:p-8 flex flex-col justify-between text-[var(--df-ink-on-dark)] overflow-y-auto"
+            className="absolute inset-0 z-30 bg-[#100F0E]/94 backdrop-blur-sm p-4 sm:p-8 flex flex-col justify-between text-[var(--df-ink-on-dark)] overflow-y-auto"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
                 <span className="df-type-label text-[var(--df-accent)] inline-flex items-center gap-2">
-                  <Film className="h-3.5 w-3.5" /> Product Film Storyboard · Asset Slot Ready
+                  <Film className="h-3.5 w-3.5" /> Product Film Storyboard
                 </span>
                 <h3 className="df-type-subheading mt-1.5 text-[var(--df-ink-on-dark)]">
                   {currentScene.scene} — {currentScene.title}
@@ -264,7 +344,7 @@ export const HeroDemoVideo: React.FC<HeroDemoVideoProps> = ({
                 onClick={() => setShowStoryboard(false)}
                 className="min-h-[44px] px-4 rounded-full border border-white/25 text-xs font-medium text-white/85 hover:text-white hover:border-white/50 cursor-pointer shrink-0"
               >
-                Show Poster
+                Back to Film
               </button>
             </div>
 
@@ -304,9 +384,7 @@ export const HeroDemoVideo: React.FC<HeroDemoVideoProps> = ({
                 ))}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-white/60">
-                <span>
-                  Drop final film at <code className="text-white/90">frontend/public/media/dineflow-hero-demo.mp4</code>
-                </span>
+                <span>Protected 1080p stream served via DineFlow media gateway</span>
                 <button
                   type="button"
                   onClick={() => setActiveScene((prev) => (prev + 1) % HERO_STORYBOARD_SCENES.length)}
@@ -321,13 +399,22 @@ export const HeroDemoVideo: React.FC<HeroDemoVideoProps> = ({
 
         {/* Bottom Accessible Control Bar (44px touch targets on mobile) */}
         {!showStoryboard && (
-          <div className="absolute inset-x-0 bottom-0 p-3 sm:p-5 flex flex-col gap-2">
+          <div className="absolute inset-x-0 bottom-0 z-20 p-3 sm:p-5 flex flex-col gap-2">
             {videoReady && !videoMissing && (
-              <div className="w-full h-1 rounded-full bg-white/25 overflow-hidden">
-                <div
-                  className="h-full bg-[var(--df-accent)] transition-[width] duration-150"
-                  style={{ width: `${progress}%` }}
+              <div className="flex items-center gap-3">
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={0.1}
+                  value={progress}
+                  onChange={handleSeek}
+                  aria-label="Seek video timeline"
+                  className="w-full h-1.5 accent-[var(--df-accent)] cursor-pointer"
                 />
+                <span className="font-mono text-[11px] text-white/85 shrink-0 tabular-nums">
+                  {formatTime(currentTime)} / {formatTime(duration)}
+                </span>
               </div>
             )}
 
@@ -356,7 +443,7 @@ export const HeroDemoVideo: React.FC<HeroDemoVideoProps> = ({
                       type="range"
                       min={0}
                       max={1}
-                      step={0.1}
+                      step={0.05}
                       value={isMuted ? 0 : volume}
                       onChange={handleVolumeChange}
                       aria-label="Video volume"
@@ -366,9 +453,7 @@ export const HeroDemoVideo: React.FC<HeroDemoVideoProps> = ({
                 )}
 
                 <span className="text-xs text-white/85 font-medium hidden sm:inline">
-                  {videoMissing
-                    ? 'Product Film Poster · 8-scene production package ready (video file pending)'
-                    : 'DineFlow Table-to-Kitchen Walkthrough'}
+                  DineFlow Table-to-Kitchen Walkthrough · 1080p HD
                 </span>
               </div>
 
@@ -408,16 +493,11 @@ export const HeroDemoVideo: React.FC<HeroDemoVideoProps> = ({
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--df-ink-muted)]">
         <span>
-          {videoMissing
-            ? 'Dedicated MP4/WebM player ready — place finished product film at public/media/dineflow-hero-demo.mp4.'
-            : 'DineFlow end-to-end table QR ordering and kitchen workflow demonstration.'}
+          DineFlow end-to-end table QR ordering and kitchen workflow demonstration (Full HD 1080p stream).
         </span>
         <button
           type="button"
-          onClick={() => {
-            setVideoMissing(true);
-            setShowStoryboard((v) => !v);
-          }}
+          onClick={() => setShowStoryboard((v) => !v)}
           className="font-mono text-[var(--df-ink-primary)] underline underline-offset-4 hover:text-[var(--df-accent)] cursor-pointer py-1"
         >
           {showStoryboard ? 'Close Storyboard' : 'View 8-Scene Storyboard'}
